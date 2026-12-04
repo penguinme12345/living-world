@@ -113,10 +113,10 @@ inside).
 
 **Largest event-type share.** Catches one system dominating the world (the old CivSim was 88% war).
 
-- How computed: Per seed: count events by type over the whole run, excluding bookkeeping types (`calendar.*`, listed in `detail.excluded_types`); largest count divided by the rest. `detail.top_type` names the type. Headline: worst seed.
+- How computed: Per seed: count events by type over the whole run, excluding bookkeeping types (`calendar.*`, `treasury.settled`, `realm.year_tallied`, listed in `detail.excluded_types`); largest count divided by the rest. `detail.top_type` names the type. Headline: worst seed.
 - Unit: `share`; aggregation: `max_over_seeds`; introduced in step 1; gate metric: no (measured from Step 1, gating from Step 3)
-- Proposed band: no lower bound, max 0.35
-- Why: The old CivSim spent 88% of civ-turns at war. 35% still lets one routine type lead (births and deaths are naturally common) without one system drowning the rest. Step 1 decided: bookkeeping (calendar) types are excluded, and
+- Proposed band: no lower bound, max 0.30
+- Why: The old CivSim spent 88% of civ-turns at war. 30% (Step 3 decision) still lets one routine type lead (births and deaths are naturally common) without one system drowning the rest. Step 1 decided: bookkeeping (calendar) types are excluded, and
   the metric does not gate until Step 3, because Step 1 has only harvests and development
   changes (harvests are about 60% of the rest).
 ### `province_count`
@@ -271,6 +271,30 @@ inside).
 - Unit: `count_per_50y`; aggregation: `mean_over_seeds`; introduced in step 3b; gate metric: yes
 - Proposed band: min 1, max 15
 - Why: Step 3 gate: at least one war per 50 years on average. The upper bound of 15 catches war spam before the event-share metric does.
+### `war_realm_year_share`
+
+**Share of ruler-years at war.** Guards against the old CivSim's permanent war.
+
+- How computed: War months times two sides, divided by the number of independent-ruler years (read from `realm.year_tallied`).
+- Unit: `share`; aggregation: `mean_over_seeds`; introduced in step 3b; gate metric: no
+- Proposed band: min 0.05, max 0.6
+- Why: Realms spend time at peace as well as at war; at least some war, never most of the time.
+### `bankruptcies_per_century`
+
+**Bankruptcies per century.** Shows that debt has teeth without being the normal state.
+
+- How computed: `treasury.bankrupted` events times 100 / years simulated.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 3a; gate metric: no
+- Proposed band: none (informational)
+- Why: A bankruptcy is a story; none ever means debt is unreachable, constant means money is broken.
+### `event_family_max_share`
+
+**Largest event-family share.** Catches one domain (the part of a type before the dot) dominating.
+
+- How computed: Per seed: event counts grouped by family, excluding bookkeeping types; largest over the total. Headline: worst seed.
+- Unit: `share`; aggregation: `max_over_seeds`; introduced in step 3; gate metric: no
+- Proposed band: no lower bound, max 0.4
+- Why: Step 3 decision (informational target 0.40): complements the per-type share, which cannot see a domain split across many types.
 ### `revolts_per_50y`
 
 **Revolts per 50 years.** Catches instability systems that never fire.

@@ -1,4 +1,4 @@
-# Engine loop (Steps 1 and 2)
+# Engine loop (Steps 1 to 3b)
 
 How a world is made, how a turn runs, what the event log holds and what "deterministic" means
 here. Code: `livingworld/engine/`, `livingworld/eventlog/`, `livingworld/api/`.
@@ -37,11 +37,14 @@ turn index `t = world.turn`, whose events carry `turn=t` and `date=GameDate.from
 | 1 | `calendar` | `calendar.year_began`, `calendar.season_began` | month 1; months 3, 6, 9, 12 |
 | 2 | `harvest` | `province.harvest` | month 9, notable outcomes only |
 | 3 | `development` | `province.development_changed` | reacting to this turn's harvests, then slow drift |
-| 4 | `crowd` | `crowd.year_tallied`, `province.unrest_rose` | month 9, after the harvest: the annual population tally |
-| 5 | `health` | `character.fell_ill`, `character.recovered`, `character.died`, `house.extinct` | monthly illness, old age and mishap rolls |
-| 6 | `family` | `character.born`, `character.died` (childbirth), `house.extinct` | monthly birth rolls for married women |
-| 7 | `succession` | `title.passed`, `regency.*`, `claim.gained`, `opinion.formed`, `house.founded` | resolves every title whose holder died this turn |
-| 8 | `court` | `character.married`, `character.appeared`, `house.raised`, `character.left_court`, `title.passed` | matchmaking, lowborn spouses, grants, and leaving court |
+| 4 | `crowd` | `crowd.year_tallied`, `province.unrest_rose`, `province.famine` | month 9, after the harvest: the annual population tally |
+| 5 | `economy` | `treasury.settled`, `realm.year_tallied`, `building.completed`, `loan.*`, `treasury.bankrupted` | quarterly accounts (months 3, 6, 9, 12), yearly tally, monthly building and credit decisions |
+| 6 | `war` | `war.declared`, `war.ended`, `treasury.transferred`, `title.passed` (conquest), `title.liege_changed`, `claim.gained`, `opinion.formed`, `province.liberated`, `prisoner.released` | declarations every third month; peace (white, victory, forced exhaustion at 120 months) |
+| 7 | `military` | `army.*`, `battle.fought`, `siege.*`, `prisoner.taken`, `character.died` (battle) | monthly: raising, routes, battles, sieges, upkeep and desertion; before `health` so battle deaths precede succession |
+| 8 | `health` | `character.fell_ill`, `character.recovered`, `character.died`, `house.extinct` | monthly illness, old age and mishap rolls |
+| 9 | `family` | `character.born`, `character.died` (childbirth), `house.extinct` | monthly birth rolls for married women |
+| 10 | `succession` | `title.passed`, `regency.*`, `claim.gained`, `opinion.formed`, `house.founded`, `treasury.inherited` | resolves every title whose holder died this turn |
+| 11 | `court` | `character.married`, `character.appeared`, `house.raised`, `character.left_court`, `title.passed` | matchmaking, lowborn spouses, grants, and leaving court |
 
 Genesis (`world.created`, `realm.founded`) is followed by `title.created` for every hold, march
 and Crown, then houses and characters (`house.founded`, `character.appeared`,
@@ -122,9 +125,9 @@ numpy's global RNG and wall-clock calls in `engine`, `minds` and `api`.
 
 ```
 <world_dir>/
-  world.json     the checkpoint: schema livingworld.world_save v1, config, map_hash, turn,
+  world.json     the checkpoint: schema livingworld.world_save v2 (v1 still loads, without the state-hash check), config, map_hash, turn,
                  next_event_id, state_hash and the dynamic state ("state": provinces, realms,
-                 and "people": characters, houses, titles as positional lists)
+                 "people": characters, houses, titles as positional lists, and "politics": loans, wars, armies)
   map.npz        grid arrays (no pickle; written once at creation)
   static.json    province facts, borders, cultures, initial development (written once)
   events.sqlite  the event log (WAL): tables meta, events, event_actors, event_causes
@@ -169,3 +172,17 @@ that serves HTTP runs one sim thread that makes every call, and request threads 
   actor=None) -> EventPage`, `recent(limit=50, *, place=None) -> list[EventRecord]` (newest
   first), `event(id) -> EventRecord | None`, `causes(id)`, `effects(id)`, `last_event_id()`.
   Every record carries `text`. Pages hold at most 5000 events; follow `next_after_id`.
+
+## Economy and war (Step 3a, 3b)
+
+Gold lives on the character (`Character.gold`, signed; negative is debt) and is changed only
+by events (`treasury.settled` deltas, `building.completed`, `loan.*`, `treasury.transferred`,
+`treasury.inherited`). Reducers never roll dice: every roll (battle luck, siege length, hold
+raised) is recorded in the event. A war side is a *polity*: every Crown one ruler holds. War
+score (-100..100, attackers' view) is maintained by the reducers from battle, siege and
+occupation events; weariness is derived, not stored. Army positions are derived from the
+recorded route and the turn, so marching costs two events per march, not one per month.
+Tuning lives in `engine/data/politics.json`. Conquest at peace is `title.passed(reason=conquest)`
+plus `title.liege_changed`; a Crown that loses its last province passes to the winner, so no
+title is ever without a holder. Minds read the world only through `Knowledge` (typed helpers,
+`believes(Fact)`), which later lets a mind see a false picture.

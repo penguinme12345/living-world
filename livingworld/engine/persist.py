@@ -26,6 +26,7 @@ from livingworld import __version__
 from livingworld.contracts import dumps
 from livingworld.engine.config import WorldConfig
 from livingworld.engine.people.state import PeopleState
+from livingworld.engine.politics.state import PoliticsState
 from livingworld.engine.state import (
     GRID_ARRAYS,
     GRID_DTYPES,
@@ -38,7 +39,8 @@ from livingworld.engine.state import (
 )
 
 SAVE_SCHEMA: Final = "livingworld.world_save"
-SAVE_SCHEMA_VERSION: Final = 1
+SAVE_SCHEMA_VERSION: Final = 2  # v1 (Step 2) worlds still load
+READABLE_SAVE_VERSIONS: Final = (1, 2)
 WORLD_JSON, MAP_NPZ, STATIC_JSON, EVENTS_DB = (
     "world.json",
     "map.npz",
@@ -111,7 +113,10 @@ def read_header(world_dir: Path) -> dict[str, Any]:
         header = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise SaveError(f"{path} is corrupt: {exc}") from exc
-    if header.get("schema") != SAVE_SCHEMA or header.get("schema_version") != SAVE_SCHEMA_VERSION:
+    if (
+        header.get("schema") != SAVE_SCHEMA
+        or header.get("schema_version") not in READABLE_SAVE_VERSIONS
+    ):
         raise SaveError(f"{path}: unsupported save format")
     return header
 
@@ -147,10 +152,14 @@ def load_world(world_dir: Path) -> World:
                 development=d["initial_development"],
             )
         )
-    for pid, dev, owner, pop, unrest, level, pressure, mark in dynamic["provinces"]:
+    for row in dynamic["provinces"]:
+        pid, dev, owner, pop, unrest, level, pressure, mark = row[:8]
         pr = provinces[pid]
         pr.development, pr.owner, pr.population = dev, owner, pop
         pr.unrest, pr.unrest_level, pr.pressure, pr.dev_mark = unrest, level, pressure, mark
+        if len(row) > 8:
+            pr.devastation, pr.manpower, pr.occupier = row[8], row[9], row[10]
+            pr.buildings = list(row[11])
     world = World(
         config=config,
         grid=grid,
@@ -161,11 +170,13 @@ def load_world(world_dir: Path) -> World:
         map_hash=header["map_hash"],
         realms=[Realm(**r) for r in dynamic["realms"]],
         people=PeopleState.from_dict(dynamic["people"]),
+        politics=PoliticsState.from_dict(dynamic.get("politics") or {}),
         turn=dynamic["turn"],
         next_event_id=dynamic["next_event_id"],
     )
     if compute_map_hash(grid, world.static_dict()) != header["map_hash"]:
         raise SaveError(f"{world_dir}: map files do not match the saved map hash")
-    if world.state_hash() != header["state_hash"] or world.turn != header["turn"]:
+    v1 = header.get("schema_version") == 1  # Step 2 saves predate the politics block: no hash
+    if (not v1 and world.state_hash() != header["state_hash"]) or world.turn != header["turn"]:
         raise SaveError(f"{world_dir}: saved state does not match its state_hash")
     return world

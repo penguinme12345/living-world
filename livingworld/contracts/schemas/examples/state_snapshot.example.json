@@ -6,31 +6,43 @@
   "last_event_id": 6,
   "provinces": [
     {
+      "buildings": [],
       "crown": 2,
+      "devastation": 0.0,
       "development": 5,
       "holder": 0,
       "id": 0,
+      "manpower": 0,
       "march": null,
+      "occupier": null,
       "owner": 0,
       "population": 1800,
       "unrest": 0.1
     },
     {
+      "buildings": [],
       "crown": 2,
+      "devastation": 0.0,
       "development": 3,
       "holder": 1,
       "id": 1,
+      "manpower": 0,
       "march": null,
+      "occupier": null,
       "owner": 0,
       "population": 900,
       "unrest": 0.35
     },
     {
+      "buildings": [],
       "crown": null,
+      "devastation": 0.0,
       "development": 2,
       "holder": null,
       "id": 2,
+      "manpower": 0,
       "march": null,
+      "occupier": null,
       "owner": null,
       "population": 0,
       "unrest": 0.0
@@ -38,16 +50,23 @@
   ],
   "realms": [
     {
+      "army_strength": 0,
+      "at_war": [],
       "capital": 0,
+      "debt": 0,
       "founded_turn": 0,
       "house": 0,
       "id": 0,
+      "income": 0,
       "law": "eldest",
+      "manpower": 0,
       "name": "Crown of Vell",
       "province_count": 2,
       "ruler": 0,
       "tier": "crown",
-      "title": 2
+      "title": 2,
+      "treasury": 0,
+      "war_weariness": 0.0
     }
   ],
   "schema": "livingworld.state_snapshot",

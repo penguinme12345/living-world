@@ -10,7 +10,7 @@
           "type": "integer"
         },
         "kind": {
-          "description": "Open set: values written today are world, province, realm, title, house, character, army, settlement, document. Readers must show unknown values as-is.",
+          "description": "Open set: values written today are world, province, realm, title, house, character, army, settlement, document, war, scheme, faction, alliance, secret, loan. Readers must show unknown values as-is.",
           "examples": [
             "world",
             "province",
@@ -20,7 +20,13 @@
             "character",
             "army",
             "settlement",
-            "document"
+            "document",
+            "war",
+            "scheme",
+            "faction",
+            "alliance",
+            "secret",
+            "loan"
           ],
           "type": "string"
         },
@@ -45,7 +51,7 @@
           "type": "integer"
         },
         "kind": {
-          "description": "Open set: values written today are world, province, realm, title, house, character, army, settlement, document. Readers must show unknown values as-is.",
+          "description": "Open set: values written today are world, province, realm, title, house, character, army, settlement, document, war, scheme, faction, alliance, secret, loan. Readers must show unknown values as-is.",
           "examples": [
             "world",
             "province",
@@ -55,7 +61,13 @@
             "character",
             "army",
             "settlement",
-            "document"
+            "document",
+            "war",
+            "scheme",
+            "faction",
+            "alliance",
+            "secret",
+            "loan"
           ],
           "type": "string"
         }

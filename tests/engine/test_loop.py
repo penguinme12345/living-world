@@ -18,6 +18,9 @@ def test_system_order_is_fixed() -> None:
         "harvest",
         "development",
         "crowd",
+        "economy",
+        "war",
+        "military",
         "health",
         "family",
         "succession",
@@ -74,7 +77,7 @@ def test_development_events_cite_their_harvest() -> None:
             assert e.details["to"] - e.details["from"] in (-1, 1)
             if e.details["reason"] != "drift":
                 (cause,) = e.caused_by
-                assert by_id[cause].type == "province.harvest"
+                assert by_id[cause].type in ("province.harvest", "building.completed")
                 assert by_id[cause].place == e.place
         for p in sim.world.provinces:
             assert 1 <= p.development <= 10

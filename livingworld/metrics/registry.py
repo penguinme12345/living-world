@@ -89,13 +89,14 @@ METRICS: tuple[Metric, ...] = (
         unit="share",
         aggregation=MAX,
         low=None,
-        high=0.35,
+        high=0.30,
         gate=False,
         description="Catches one system dominating the world (the old CivSim was 88% war).",
         how="Per seed: count events by type over the whole run, excluding bookkeeping types "
         "(calendar.*, listed in detail.excluded_types); largest count divided by the rest. "
-        "detail.top_type names the type. Headline: worst seed. Not a gate until Step 3: in "
-        "Step 1 only harvests and development exist.",
+        "detail.top_type names the type. Headline: worst seed. Band 0.30 (D-34); bookkeeping "
+        "types (calendar.*, treasury.settled, realm.year_tallied, crowd.year_tallied) are "
+        "excluded. Becomes a gate in the final Step 3 pass.",
         active=True,
     ),
     _metric(
@@ -289,6 +290,7 @@ METRICS: tuple[Metric, ...] = (
         description="Catches runaway empires.",
         how="Longest consecutive stretch, in years, during which any single realm held more than "
         "50% of provinces. Headline: worst seed.",
+        active=True,
     ),
     _metric(
         "border_changes_last_century",
@@ -302,6 +304,7 @@ METRICS: tuple[Metric, ...] = (
         description="Catches the frozen map (the old CivSim froze after turn 300).",
         how="Number of province owner changes in the final 100 simulated years. Headline: "
         "quietest seed.",
+        active=True,
     ),
     _metric(
         "treasury_income_ratio_p05",
@@ -314,6 +317,7 @@ METRICS: tuple[Metric, ...] = (
         gate=True,
         description="Catches debt spiralling without consequence.",
         how="Over all ruler-years: treasury divided by annual income; 5th percentile.",
+        active=True,
     ),
     _metric(
         "treasury_income_ratio_p95",
@@ -326,6 +330,7 @@ METRICS: tuple[Metric, ...] = (
         gate=True,
         description="Catches meaningless hoards (money that never matters).",
         how="Over all ruler-years: treasury divided by annual income; 95th percentile.",
+        active=True,
     ),
     _metric(
         "wars_per_50y",
@@ -338,6 +343,47 @@ METRICS: tuple[Metric, ...] = (
         gate=True,
         description="Catches peace that never breaks, and war spam.",
         how="Wars declared, times 50 / years simulated.",
+        active=True,
+    ),
+    _metric(
+        "war_realm_year_share",
+        "Share of ruler-years at war",
+        step="3b",
+        unit="share",
+        aggregation=MEAN,
+        low=0.05,
+        high=0.60,
+        gate=False,
+        description="Guards the old 88%-war problem: realms spend time at peace too.",
+        how="War months times two sides, divided by the sum over years of independent rulers.",
+        active=True,
+    ),
+    _metric(
+        "bankruptcies_per_century",
+        "Bankruptcies per century",
+        step="3a",
+        unit="count_per_century",
+        aggregation=MEAN,
+        low=None,
+        high=None,
+        gate=False,
+        description="Informational: debt has teeth, but rulers are not bankrupt all the time.",
+        how="treasury.bankrupted events times 100 / years simulated.",
+        active=True,
+    ),
+    _metric(
+        "event_family_max_share",
+        "Largest event-family share",
+        step="3",
+        unit="share",
+        aggregation=MAX,
+        low=None,
+        high=0.40,
+        gate=False,
+        description="Informational: the largest domain (the part of a type before the dot).",
+        how="Per seed: event counts by family (character, province, war ...) excluding "
+        "bookkeeping types; largest over the total. Headline: worst seed.",
+        active=True,
     ),
     _metric(
         "revolts_per_50y",

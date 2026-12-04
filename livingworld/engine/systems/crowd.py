@@ -16,6 +16,7 @@ from livingworld.engine.systems.harvest import HARVEST_MONTH
 
 NAME = "crowd"
 LEVELS = ((0.8, 2), (0.5, 1))
+FAMINE_DROP = 0.92  # a yearly fall of 8% or more is a famine worth recording
 
 
 def run(ctx: TurnContext) -> None:
@@ -36,6 +37,7 @@ def run(ctx: TurnContext) -> None:
         "harvests": harvests,
     }
     pops, _ = tally(world, details)
+    before = [p.population for p in world.provinces]
     details["population"] = sum(pops)
     tally_id = ctx.emit(
         "crowd.year_tallied",
@@ -43,6 +45,25 @@ def run(ctx: TurnContext) -> None:
         summary_params={"year": ctx.date.year, "population": details["population"]},
     )
     ps = world.people
+    for p, old in zip(world.provinces, before, strict=True):
+        if p.population < old * FAMINE_DROP and old > 200:
+            holder = ps.titles[p.id].holder if p.id < len(ps.titles) else None
+            actors = [] if p.owner is None else [ActorRef(kind="realm", id=p.owner, role="realm")]
+            if holder is not None:
+                actors.append(ActorRef(kind="character", id=holder, role="holder"))
+            cause = "war" if p.devastation > 0.1 else "harvest"
+            ctx.emit(
+                "province.famine",
+                actors=actors,
+                place=EntityRef(kind="province", id=p.id),
+                details={
+                    "population_before": old,
+                    "population_after": p.population,
+                    "cause": cause,
+                },
+                caused_by=[tally_id],
+                summary_params={"cause": cause},
+            )
     for p in world.provinces:
         for threshold, level in LEVELS:
             if p.unrest >= threshold:

@@ -13,6 +13,7 @@
     "year": -33
   },
   "birth_turn": -400,
+  "captor": null,
   "children": [],
   "claims": [],
   "culture": "river",
@@ -25,6 +26,7 @@
   "father": 0,
   "fertility": 0.8,
   "former_spouses": [],
+  "gold": 0,
   "health": 82,
   "house": 0,
   "id": 2,

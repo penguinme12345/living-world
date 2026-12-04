@@ -64,3 +64,13 @@ svg.tree .tn { cursor: pointer; } svg.tree .tn.dead { opacity: .55; } svg.tree .
 svg.tree text { fill: var(--text); font-size: 11px; } svg.tree .tyears { fill: var(--muted); font-size: 10px; } svg.tree .tmark { fill: var(--accent); }
 .titletree details { margin-left: 12px; } .titletree .tleaf { margin-left: 28px; } .titlerow { display: inline; }
 ol.chronicle { padding-left: 18px; } ol.chronicle li { margin: 2px 0; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; align-items: center; }
+.gradient { display: inline-block; width: 90px; height: 10px; border: 1px solid var(--line); vertical-align: middle; }
+table.wartable { border-collapse: collapse; width: 100%; } table.wartable th { text-align: left; color: var(--muted); font-weight: normal; font-size: 11px; }
+table.wartable td { padding: 2px 4px; vertical-align: top; border-top: 1px solid #262b33; }
+.scorebar { display: inline-block; position: relative; width: 110px; height: 13px; background: #15171b; border: 1px solid var(--line); vertical-align: middle; }
+.scorebar .fill { position: absolute; top: 0; bottom: 0; } .scorebar .fill.att { background: #b5703f; } .scorebar .fill.def { background: #3f6fb5; }
+.scorebar .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #888; } .scorebar .bartext { position: relative; font-size: 10px; padding-left: 4px; }
+svg.spark { width: 100%; height: 54px; background: #15171b; border: 1px solid var(--line); }
+details.wargroup > summary { cursor: pointer; color: var(--muted); } li.warkey { font-weight: 600; }

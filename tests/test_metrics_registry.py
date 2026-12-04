@@ -28,6 +28,16 @@ STEP2_ACTIVE = {
     "realm_count",
     "characters_alive",
 }
+STEP3_ACTIVE = {
+    "realm_max_map_share_years",
+    "border_changes_last_century",
+    "treasury_income_ratio_p05",
+    "treasury_income_ratio_p95",
+    "wars_per_50y",
+    "war_realm_year_share",
+    "bankruptcies_per_century",
+    "event_family_max_share",
+}
 STEP1_ACTIVE = {
     "determinism_replay_match",
     "turns_per_second",
@@ -37,6 +47,7 @@ STEP1_ACTIVE = {
 }
 #: Informational metrics: measured, but with no band.
 NO_BAND = {
+    "bankruptcies_per_century",
     "events_per_year",
     "houses_alive",
     "realm_count",
@@ -49,7 +60,7 @@ NOT_YET_GATES = {"event_type_max_share", "events_per_year"}
 def test_entries_are_well_formed_definitions() -> None:
     for m in registry.METRICS:
         assert isinstance(m, Metric)
-        expected = "active" if m.name in STEP1_ACTIVE | STEP2_ACTIVE else "pending"
+        expected = "active" if m.name in STEP1_ACTIVE | STEP2_ACTIVE | STEP3_ACTIVE else "pending"
         assert m.status == expected, f"{m.name}: active from its step on, pending before"
         assert m.band_confirmed is False, f"{m.name}: bands are proposals until Jay confirms"
         assert m.value is None and m.per_seed == [] and m.verdict == "no_value"
@@ -69,7 +80,7 @@ def test_step1_gates() -> None:
 
 
 def test_get() -> None:
-    assert registry.get("event_type_max_share").target.max == 0.35
+    assert registry.get("event_type_max_share").target.max == 0.30
 
 
 def test_every_metric_is_documented() -> None:

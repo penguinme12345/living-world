@@ -28,6 +28,7 @@ from livingworld.engine.config import TURNS_PER_YEAR
 from livingworld.engine.events import bookkeeping_types
 from livingworld.engine.people import invariants
 from livingworld.engine.state import World
+from livingworld.metrics.political import political_stats
 from livingworld.metrics.registry import METRICS
 from livingworld.metrics.report import build_report
 
@@ -60,6 +61,7 @@ class SeedRun:
     titles_without_holder: int = 0  # summed over the yearly sweeps
     orphaned_vassals: int = 0
     other_violations: int = 0
+    political: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -140,6 +142,7 @@ def run_seed(
         counts = sim.store.counts_by_type()
         ps = sim.world.people
         reigns = completed_reigns(sim.world, sim.store.iter_all())
+        political = political_stats(sim.store.iter_all(), years)
         rulers = len({t.holder for t in ps.titles if t.tier == 2 and t.holder is not None})
         final_hash = sim.state_hash()
         replay = rebuild_from_log(config, sim.store, sim.turn).state_hash() == final_hash
@@ -179,6 +182,7 @@ def run_seed(
         titles_without_holder=bad["titles_without_holder"],
         orphaned_vassals=bad["orphaned_vassals"],
         other_violations=bad["other"],
+        political=political,
     )
 
 
@@ -215,6 +219,45 @@ def _band_distance(value: float, low: float | None, high: float | None) -> float
     edges = [value - low if low is not None else float("inf")]
     edges.append(high - value if high is not None else float("inf"))
     return -min(edges)
+
+
+#: metric name -> (key in SeedRun.political, multiplier); computed in political_stats
+POLITICAL_METRICS: dict[str, tuple[str, float]] = {
+    "wars_per_50y": ("wars", -1.0),
+    "realm_max_map_share_years": ("max_share_years", 1.0),
+    "border_changes_last_century": ("border_changes_last_century", 1.0),
+    "treasury_income_ratio_p05": ("ratio_p05", 1.0),
+    "treasury_income_ratio_p95": ("ratio_p95", 1.0),
+    "war_realm_year_share": ("war_ruler_year_share", 1.0),
+    "bankruptcies_per_century": ("bankruptcies", -2.0),
+    "event_family_max_share": ("family", 1.0),
+}
+
+
+def _family_top(r: SeedRun) -> tuple[float, str | None]:
+    excluded = set(bookkeeping_types())
+    fam: dict[str, int] = {}
+    for t, n in r.event_counts.items():
+        if t not in excluded:
+            fam[t.split(".")[0]] = fam.get(t.split(".")[0], 0) + n
+    total = sum(fam.values())
+    if not total:
+        return 0.0, None
+    top = max(sorted(fam), key=lambda f: fam[f])
+    return fam[top] / total, top
+
+
+def _pol(r: SeedRun, key: str, scale: float) -> float | None:
+    if key == "family":
+        return round(_family_top(r)[0], 4)
+    v = r.political.get(key)
+    if v is None:
+        return None
+    if scale == -1.0:  # per 50 years
+        return round(v * 50 / max(1, r.years), 3)
+    if scale == -2.0:  # per century
+        return round(v * 100 / max(1, r.years), 3)
+    return float(v) * scale
 
 
 def compute_metrics(runs: Sequence[SeedRun]) -> list[Metric]:
@@ -297,6 +340,19 @@ def compute_metrics(runs: Sequence[SeedRun]) -> list[Metric]:
             ps = per_seed(lambda r: float(r.orphaned_vassals))
             value = max(sv.value or 0.0 for sv in ps)
             detail = {"other_violations": {str(r.seed): r.other_violations for r in runs}}
+        elif m.name in POLITICAL_METRICS:
+            key, scale = POLITICAL_METRICS[m.name]
+            ps = [SeedValue(seed=r.seed, value=_pol(r, key, scale)) for r in runs]
+            vals = [sv.value for sv in ps if sv.value is not None]
+            if m.aggregation == "max_over_seeds":
+                value = max(vals) if vals else 0.0
+            elif m.aggregation == "min_over_seeds":
+                value = min(vals) if vals else 0.0
+            else:
+                value = round(sum(vals) / len(vals), 3) if vals else 0.0
+            detail = {"keys": key}
+            if m.name == "event_family_max_share":
+                detail = {"top_family": {str(r.seed): _family_top(r)[1] for r in runs}}
         elif m.name == "houses_alive":
             ps = per_seed(lambda r: float(r.houses_alive))
             value = round(sum(sv.value or 0.0 for sv in ps) / len(ps), 2)
@@ -344,17 +400,30 @@ def run_seeds(
     overrides: dict[str, Any] | None = None,
     generated_at: str | None = None,
     progress: Callable[[SeedRun], None] | None = None,
+    jobs: int = 1,
 ) -> tuple[QualityReport, list[SeedRun]]:
-    runs = []
-    for seed in seeds:
-        r = run_seed(seed, years, overrides=overrides)
-        runs.append(r)
-        if progress is not None:
-            progress(r)
+    runs: list[SeedRun] = []
+    if jobs > 1 and len(seeds) > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(max_workers=min(jobs, len(seeds))) as pool:
+            futures = [pool.submit(run_seed, seed, years, overrides=overrides) for seed in seeds]
+            for fut in futures:  # in seed order, so reports are reproducible
+                r = fut.result()
+                runs.append(r)
+                if progress is not None:
+                    progress(r)
+    else:
+        for seed in seeds:
+            r = run_seed(seed, years, overrides=overrides)
+            runs.append(r)
+            if progress is not None:
+                progress(r)
     notes = [
-        "Steps 1 and 2 harness: determinism, speed, event-type share, province count, events "
-        "per year, reigns, houses and the yearly invariant sweeps are measured; later-step "
-        "metrics stay pending, so overall is at best incomplete.",
+        "Steps 1-3b harness: determinism, speed, event-type share, province count, reigns, "
+        "houses, invariants, economy (treasury ratios) and war (wars, map share, border "
+        "changes) are measured; later-step metrics stay pending, so overall is at best "
+        "incomplete.",
         "event_type_max_share is not a gate until Step 3. Reign length is read from the log "
         "(non-genesis reigns of Marches and Crowns).",
     ]

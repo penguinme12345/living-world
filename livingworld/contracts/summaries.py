@@ -69,6 +69,7 @@ SUMMARY_TEMPLATES: Final[dict[str, str]] = {
     "title.passed.escheat": "{title} returned to {heir} when the line of {previous} failed.",
     "title.passed.grant": "{heir} was granted {title} by {granter}.",
     "title.passed.vassal_elevated": "{heir}, the strongest vassal, took {title}.",
+    "title.passed.conquest": "{heir} took {title} by conquest from {previous}.",
     "title.liege_changed": "{holder} now holds {title} under {liege}.",
     "regency.began": "{regent} became regent for {ward}, aged {age}.",
     "regency.ended": "The regency of {regent} for {ward} ended {reason}.",
@@ -77,8 +78,63 @@ SUMMARY_TEMPLATES: Final[dict[str, str]] = {
     "opinion.formed.passed_over": "{character} resents {target}, preferred in the succession.",
     "opinion.formed.granted": "{character} is grateful to {target} for a grant of land.",
     "opinion.formed.dispossessed": "{character} resents {target} for being dispossessed.",
+    "opinion.formed.aggression": "{character} fears and resents {target} after an unprovoked war.",
+    "opinion.formed.bankrupt": "{character} resents {target}, whose bankruptcy cost them dearly.",
+    "opinion.formed.defaulted": "{character} resents {target} over an unpaid debt.",
     "crowd.year_tallied": "Year {year} was tallied: {population} people across the land.",
     "province.unrest_rose": "Unrest in {place} grew past {level}.",
+    # ---- Step 3a/3b: economy and war (docs/event-types.md) ----
+    "war.declared": "{attacker} declared war on {defender}.",
+    "war.declared.claim": "{attacker} declared war on {defender} to press a claim.",
+    "war.declared.conquest": "{attacker} declared war on {defender} to conquer land.",
+    "war.declared.revanche": "{attacker} declared war on {defender} to win back what was lost.",
+    "war.declared.debt": "{attacker} declared war on {defender} over an unpaid debt.",
+    "war.declared.opportunism": "{attacker} fell on {defender} with no pretext but greed.",
+    "war.declared.succession": "{attacker} went to war with {defender} over a disputed succession.",
+    "war.declared.independence": "{attacker} went to war to break free of {defender}.",
+    "war.declared.revolt": "{attacker} rose in revolt against {defender}.",
+    "war.ended": "{war} came to an end.",
+    "war.ended.attacker_victory": "{war} ended in victory for the attackers {years}.",
+    "war.ended.defender_victory": "{war} ended in victory for the defenders {years}.",
+    "war.ended.white_peace": "{war} ended in a white peace {years}.",
+    "war.ended.exhaustion": "{war} ended as both sides ran out of strength, {years}.",
+    "army.raised": "{owner} raised {strength} soldiers under {commander}.",
+    "army.marched": "{commander} marched {army} out from {place} {purpose}.",
+    "army.arrived": "{army} arrived at {place}.",
+    "army.disbanded": "{army} was disbanded.",
+    "army.disbanded.peace": "{army} was sent home at the peace.",
+    "army.disbanded.destroyed": "{army} was destroyed.",
+    "army.disbanded.unpaid": "{army} melted away, unpaid.",
+    "army.disbanded.no_war": "{army} was disbanded when the war ended.",
+    "army.deserted": "{lost} men of {army} deserted.",
+    "army.deserted.unpaid": "{lost} men of {army} deserted, unpaid.",
+    "army.commander_named": "{new_commander} took command of {army} from {commander}.",
+    "battle.fought": (
+        "{attacker_army} fought {defender_army} at {place}; {winner} carried the field."
+    ),
+    "siege.began": "{army} laid siege to {place}.",
+    "siege.fell": "{place} fell to {army}.",
+    "siege.lifted": "The siege of {place} was lifted.",
+    "prisoner.taken": "{prisoner} was taken prisoner by {captor}.",
+    "prisoner.released": "{prisoner} was set free {reason}.",
+    "province.liberated": "{realm} won back {place}.",
+    "treasury.transferred": "{payer} paid {payee} {amount} gold.",
+    "treasury.transferred.tribute": "{payer} paid {amount} gold in tribute to {payee}.",
+    "treasury.transferred.ransom": "{payer} paid {amount} gold to ransom captives from {payee}.",
+    "treasury.transferred.dowry": "{payer} gave {amount} gold as a dowry to {payee}.",
+    "treasury.transferred.gift": "{payer} gave {amount} gold to {payee}.",
+    "treasury.bankrupted": "{ruler} went bankrupt, owing {debt} gold.",
+    "treasury.inherited": "{heir} inherited the treasury of {dead}.",
+    "treasury.inherited.dissolved": "The estate of {dead} was dissolved to pay its debts.",
+    "treasury.settled": "The quarter's accounts were settled.",
+    "realm.year_tallied": "Year {year} was tallied for the realms.",
+    "building.completed": "{holder} finished {building} at {place}.",
+    "loan.made": "{lender} lent {principal} gold to {borrower}.",
+    "loan.repaid": "{borrower} repaid a loan to {lender}.",
+    "loan.defaulted": "{borrower} defaulted on a loan from {lender}.",
+    "province.famine": "Famine struck {place}.",
+    "province.famine.war": "Famine struck {place} in the wake of war.",
+    "province.famine.harvest": "Famine struck {place} after the harvest failed.",
 }
 
 #: Detail whose value selects a ``<type>.<variant>`` template when ``summary.key`` has none.
@@ -86,6 +142,13 @@ VARIANT_FIELDS: Final[dict[str, str]] = {
     "title.passed": "reason",
     "opinion.formed": "reason",
     "house.founded": "origin",
+    "war.declared": "kind",
+    "war.ended": "outcome",
+    "army.disbanded": "reason",
+    "army.deserted": "reason",
+    "treasury.transferred": "reason",
+    "province.famine": "cause",
+    "treasury.inherited": "reason",
 }
 
 #: Plain integer ids in details/params that name an entity, per event type: field -> kind.
@@ -119,6 +182,10 @@ REF_FIELDS: Final[dict[str, dict[str, str]]] = {
     "house.extinct": {"house": "house", "last_member": "character", "into": "house"},
     "title.created": {"title": "title", "de_jure_liege": "title"},
     "title.passed": {"title": "title", "from": "character", "to": "character"},
+    "war.declared": {"claimant": "character"},
+    "army.raised": {"commander": "character"},
+    "army.commander_named": {"army": "army", "commander": "character"},
+    "treasury.bankrupted": {"ruler": "character"},
     "title.liege_changed": {"title": "title", "liege": "title", "previous": "title"},
     "regency.began": {"ward": "character", "regent": "character"},
     "regency.ended": {"ward": "character", "regent": "character"},
@@ -163,6 +230,7 @@ VALUE_TEXT: Final[dict[str, dict[str, str]]] = {
         "old_age": "of old age",
         "childbirth": "in childbirth",
         "mishap": "in a mishap",
+        "battle": "in battle",
     },
     "illness": {
         "fever": "a fever",
@@ -191,7 +259,22 @@ VALUE_TEXT: Final[dict[str, dict[str, str]]] = {
         "ward_died": "with the death of the ward",
         "regent_died": "with the death of the regent",
     },
+    "army.marched:purpose": {
+        "attack": "to attack",
+        "intercept": "to intercept the enemy",
+    },
+    "building.completed:building": {
+        "granary": "a granary",
+        "market": "a market",
+        "fort": "a fort",
+        "barracks": "barracks",
+        "shrine": "a shrine",
+    },
+    "prisoner.released:reason": {"battle": "after the battle", "peace": "at the peace"},
     "claim.gained:reason": {
+        "conquered": "by conquest",
+        "partition_share": "from a partition",
+        "debt": "over an unpaid debt",
         "passed_over": "after being passed over",
         "escheat_kin": "as kin of the last holder",
     },
@@ -199,6 +282,14 @@ VALUE_TEXT: Final[dict[str, dict[str, str]]] = {
         "passed_over": "passed over",
         "granted": "granted land",
         "dispossessed": "dispossessed",
+        "aggression": "an unprovoked attack",
+        "defaulted": "an unpaid debt",
+    },
+    "treasury.transferred:reason": {
+        "tribute": "tribute",
+        "ransom": "ransom",
+        "dowry": "a dowry",
+        "gift": "a gift",
     },
 }
 
@@ -301,6 +392,9 @@ def _values(
             values[kind] = name
     if record.place is not None:
         values["place"] = _name(record.place.kind, record.place.id, names)
+    years = values.get("years")
+    if record.type == "war.ended" and type(years) is int:
+        values["years"] = _duration(years)
     for key in list(values):
         raw = values[key]
         if not isinstance(raw, str):
@@ -312,6 +406,13 @@ def _values(
         if table is not None and raw in table:
             values[key] = table[raw]
     return values
+
+
+def _duration(years: int) -> str:
+    """A war's length: "within the year", "after 1 year", "after 3 years"."""
+    if years < 1:
+        return "within the year"
+    return f"after {years} year" + ("" if years == 1 else "s")
 
 
 def template_for(record: EventRecord) -> str | None:

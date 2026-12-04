@@ -476,13 +476,10 @@ async function pageChronicle(houseId) {
   const list = el("ol", null, "chronicle");
   const more = el("button", "Load more");
   const info = el("div", null, "muted");
+  const warState = new Map();
   const load = async () => {
     const d = await api("/api/houses/" + houseId + "/chronicle?after_id=" + after + "&limit=200");
-    for (const line of d.lines) {
-      const li = el("li");
-      li.append(el("span", "Y" + line.date.year + " M" + String(line.date.month).padStart(2, "0"), "when"), document.createTextNode(line.text + " "), eventLink(line.event_id, "[#" + line.event_id + "]"));
-      list.append(li);
-    }
+    appendChronicleLines(list, d.lines, d.wars, warState);
     after = d.next_after_id === null || d.next_after_id === undefined ? after : d.next_after_id;
     more.hidden = d.lines.length < 200 || d.next_after_id === null || d.next_after_id === undefined;
     info.textContent = list.children.length + " lines";

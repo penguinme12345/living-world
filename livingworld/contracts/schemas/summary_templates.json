@@ -9,6 +9,13 @@
   },
   "missing": "?",
   "ref_fields": {
+    "army.commander_named": {
+      "army": "army",
+      "commander": "character"
+    },
+    "army.raised": {
+      "commander": "character"
+    },
     "character.appeared": {
       "character": "character",
       "house": "house"
@@ -82,12 +89,31 @@
       "from": "character",
       "title": "title",
       "to": "character"
+    },
+    "treasury.bankrupted": {
+      "ruler": "character"
+    },
+    "war.declared": {
+      "claimant": "character"
     }
   },
   "rules": "1. Pick a template, first match wins: ``summary.key`` and its shorter dotted prefixes down to\n   (not including) the event type (``title.passed.inheritance`` for a ``title.passed`` event), then\n   ``<type>.<variant>`` where the variant is the value of the detail (or summary param) named in\n   ``VARIANT_FIELDS[type]`` (e.g. ``reason``), then ``type``. Unknown keys get a generic line\n   built from the type (\"Dragon awaken at Vell\"), so new event types never break a viewer.\n2. Build the placeholder values, later steps overriding earlier ones:\n   ``details`` -> ``summary.params`` -> each actor under its ``role`` -> ``place``. An actor's\n   ``kind`` also fills a placeholder of that name when nothing else did. Entity references\n   (actors, place, ``{\"kind\", \"id\"}`` objects in params/details, and plain integer ids listed\n   in ``REF_FIELDS[type]``) become names via the ``names`` callback, a ``\"name\"`` key in the\n   ref, or ``\"<kind> #<id>\"``.\n3. Values with an entry in ``VALUE_TEXT`` are replaced by their display text; a table under\n   ``\"<type>:<placeholder>\"`` wins over one under ``\"<placeholder>\"``. Unknown values stay as\n   they are.\n4. World vocabulary is available as ``{v_<key>}`` (``{v_crown}`` -> \"Crown\"), from the world's\n   vocabulary when the caller passes it, else ``DEFAULT_VOCABULARY``.\n5. Missing placeholders render as ``?``. Rendering never raises.",
   "schema": "livingworld.summary_templates",
   "schema_version": 1,
   "templates": {
+    "army.arrived": "{army} arrived at {place}.",
+    "army.commander_named": "{new_commander} took command of {army} from {commander}.",
+    "army.deserted": "{lost} men of {army} deserted.",
+    "army.deserted.unpaid": "{lost} men of {army} deserted, unpaid.",
+    "army.disbanded": "{army} was disbanded.",
+    "army.disbanded.destroyed": "{army} was destroyed.",
+    "army.disbanded.no_war": "{army} was disbanded when the war ended.",
+    "army.disbanded.peace": "{army} was sent home at the peace.",
+    "army.disbanded.unpaid": "{army} melted away, unpaid.",
+    "army.marched": "{commander} marched {army} out from {place} {purpose}.",
+    "army.raised": "{owner} raised {strength} soldiers under {commander}.",
+    "battle.fought": "{attacker_army} fought {defender_army} at {place}; {winner} carried the field.",
+    "building.completed": "{holder} finished {building} at {place}.",
     "calendar.season_began": "{season} of year {year} began.",
     "calendar.year_began": "Year {year} began.",
     "character.appeared": "{character}, aged {age}, {origin}.",
@@ -106,29 +132,81 @@
     "house.founded.offshoot": "{founder} founded {house}, {v_offshoot} of {parent_house}.",
     "house.line_moved": "{character} brought {count} of the line of {previous_house} into {house}.",
     "house.raised": "{founder}, raised from the household, founded {house}.",
+    "loan.defaulted": "{borrower} defaulted on a loan from {lender}.",
+    "loan.made": "{lender} lent {principal} gold to {borrower}.",
+    "loan.repaid": "{borrower} repaid a loan to {lender}.",
     "opinion.formed": "{character} formed an opinion of {target}: {reason}.",
+    "opinion.formed.aggression": "{character} fears and resents {target} after an unprovoked war.",
+    "opinion.formed.bankrupt": "{character} resents {target}, whose bankruptcy cost them dearly.",
+    "opinion.formed.defaulted": "{character} resents {target} over an unpaid debt.",
     "opinion.formed.dispossessed": "{character} resents {target} for being dispossessed.",
     "opinion.formed.granted": "{character} is grateful to {target} for a grant of land.",
     "opinion.formed.passed_over": "{character} resents {target}, preferred in the succession.",
+    "prisoner.released": "{prisoner} was set free {reason}.",
+    "prisoner.taken": "{prisoner} was taken prisoner by {captor}.",
     "province.development_changed": "Development in {place} went from {from} to {to} after {reason}.",
+    "province.famine": "Famine struck {place}.",
+    "province.famine.harvest": "Famine struck {place} after the harvest failed.",
+    "province.famine.war": "Famine struck {place} in the wake of war.",
     "province.harvest": "{place} brought in {quality} harvest.",
+    "province.liberated": "{realm} won back {place}.",
     "province.unrest_rose": "Unrest in {place} grew past {level}.",
     "realm.founded": "{realm} was founded, seated at {place}.",
+    "realm.year_tallied": "Year {year} was tallied for the realms.",
     "regency.began": "{regent} became regent for {ward}, aged {age}.",
     "regency.ended": "The regency of {regent} for {ward} ended {reason}.",
+    "siege.began": "{army} laid siege to {place}.",
+    "siege.fell": "{place} fell to {army}.",
+    "siege.lifted": "The siege of {place} was lifted.",
     "title.created": "{title} was formed.",
     "title.liege_changed": "{holder} now holds {title} under {liege}.",
     "title.passed": "{heir} took {title}.",
+    "title.passed.conquest": "{heir} took {title} by conquest from {previous}.",
     "title.passed.escheat": "{title} returned to {heir} when the line of {previous} failed.",
     "title.passed.genesis": "{heir} held {title} from the founding.",
     "title.passed.grant": "{heir} was granted {title} by {granter}.",
     "title.passed.inheritance": "{heir} inherited {title} from {previous}.",
     "title.passed.partition": "{heir} received {title} when the lands of {previous} were divided.",
     "title.passed.vassal_elevated": "{heir}, the strongest vassal, took {title}.",
+    "treasury.bankrupted": "{ruler} went bankrupt, owing {debt} gold.",
+    "treasury.inherited": "{heir} inherited the treasury of {dead}.",
+    "treasury.inherited.dissolved": "The estate of {dead} was dissolved to pay its debts.",
+    "treasury.settled": "The quarter's accounts were settled.",
+    "treasury.transferred": "{payer} paid {payee} {amount} gold.",
+    "treasury.transferred.dowry": "{payer} gave {amount} gold as a dowry to {payee}.",
+    "treasury.transferred.gift": "{payer} gave {amount} gold to {payee}.",
+    "treasury.transferred.ransom": "{payer} paid {amount} gold to ransom captives from {payee}.",
+    "treasury.transferred.tribute": "{payer} paid {amount} gold in tribute to {payee}.",
+    "war.declared": "{attacker} declared war on {defender}.",
+    "war.declared.claim": "{attacker} declared war on {defender} to press a claim.",
+    "war.declared.conquest": "{attacker} declared war on {defender} to conquer land.",
+    "war.declared.debt": "{attacker} declared war on {defender} over an unpaid debt.",
+    "war.declared.independence": "{attacker} went to war to break free of {defender}.",
+    "war.declared.opportunism": "{attacker} fell on {defender} with no pretext but greed.",
+    "war.declared.revanche": "{attacker} declared war on {defender} to win back what was lost.",
+    "war.declared.revolt": "{attacker} rose in revolt against {defender}.",
+    "war.declared.succession": "{attacker} went to war with {defender} over a disputed succession.",
+    "war.ended": "{war} came to an end.",
+    "war.ended.attacker_victory": "{war} ended in victory for the attackers {years}.",
+    "war.ended.defender_victory": "{war} ended in victory for the defenders {years}.",
+    "war.ended.exhaustion": "{war} ended as both sides ran out of strength, {years}.",
+    "war.ended.white_peace": "{war} ended in a white peace {years}.",
     "world.created": "The world took shape: {provinces} provinces, seed {seed}."
   },
   "value_text": {
+    "army.marched:purpose": {
+      "attack": "to attack",
+      "intercept": "to intercept the enemy"
+    },
+    "building.completed:building": {
+      "barracks": "barracks",
+      "fort": "a fort",
+      "granary": "a granary",
+      "market": "a market",
+      "shrine": "a shrine"
+    },
     "cause": {
+      "battle": "in battle",
       "childbirth": "in childbirth",
       "illness": "of illness",
       "infancy": "in infancy",
@@ -141,7 +219,10 @@
       "raised": "was raised from the household"
     },
     "claim.gained:reason": {
+      "conquered": "by conquest",
+      "debt": "over an unpaid debt",
       "escheat_kin": "as kin of the last holder",
+      "partition_share": "from a partition",
       "passed_over": "after being passed over"
     },
     "house.founded:origin": {
@@ -164,9 +245,15 @@
       "partition": "partition among the heirs"
     },
     "opinion.formed:reason": {
+      "aggression": "an unprovoked attack",
+      "defaulted": "an unpaid debt",
       "dispossessed": "dispossessed",
       "granted": "granted land",
       "passed_over": "passed over"
+    },
+    "prisoner.released:reason": {
+      "battle": "after the battle",
+      "peace": "at the peace"
     },
     "quality": {
       "bountiful": "a bountiful",
@@ -199,11 +286,24 @@
       "elder": "elder",
       "hillfolk": "hillfolk",
       "human": "human"
+    },
+    "treasury.transferred:reason": {
+      "dowry": "a dowry",
+      "gift": "a gift",
+      "ransom": "ransom",
+      "tribute": "tribute"
     }
   },
   "variant_fields": {
+    "army.deserted": "reason",
+    "army.disbanded": "reason",
     "house.founded": "origin",
     "opinion.formed": "reason",
-    "title.passed": "reason"
+    "province.famine": "cause",
+    "title.passed": "reason",
+    "treasury.inherited": "reason",
+    "treasury.transferred": "reason",
+    "war.declared": "kind",
+    "war.ended": "outcome"
   }
 }

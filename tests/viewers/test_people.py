@@ -15,7 +15,7 @@ import pytest
 from livingworld.viewers.debug import server as srv
 
 STATIC = Path(srv.__file__).parent / "static"
-JS_FILES = ("app.js", "people.js", "tree.js")
+JS_FILES = ("app.js", "people.js", "politics.js", "tree.js")
 
 
 def test_character_view_and_names(viewer: Any) -> None:

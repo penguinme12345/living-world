@@ -29,6 +29,7 @@ SEXES = ("female", "male")
 POP_CAPACITY_PER_CELL = 60.0
 GROWTH_BASE = 0.02
 HARVEST_GROWTH = {"failed": -0.06, "poor": -0.02, "bountiful": 0.01}
+MANPOWER_RATE = 0.03
 HARVEST_UNREST = {"failed": 0.12, "poor": 0.05, "bountiful": 0.0}
 
 
@@ -114,6 +115,7 @@ def capacity(p: Any) -> float:
 def world_created(world: World, record: EventRecord) -> None:
     for p in world.provinces:
         p.population = int(0.6 * capacity(p))
+        p.manpower = int(p.population * MANPOWER_RATE)
 
 
 def realm_founded(world: World, record: EventRecord) -> None:
@@ -429,7 +431,7 @@ def title_passed(world: World, record: EventRecord) -> None:
     if frm != t.holder:
         raise _err(record, f"title {t.id} is held by {t.holder}, event says {frm}")
     if _field(record, "reason", str) not in (
-        "genesis", "inheritance", "partition", "escheat", "grant", "vassal_elevated"
+        "genesis", "inheritance", "partition", "escheat", "grant", "vassal_elevated", "conquest"
     ):  # fmt: skip
         raise _err(record, "bad reason")
     old_house = None
@@ -565,6 +567,12 @@ def tally(world: World, details: dict[str, Any]) -> tuple[list[int], list[float]
         if quality is not None:
             growth += HARVEST_GROWTH[quality]
             unrest += HARVEST_UNREST[quality]
+        if p.devastation > 0.0:
+            growth -= 0.08 * p.devastation
+            unrest += 0.1 * p.devastation
+        if p.buildings:
+            growth += 0.01 * p.buildings.count("granary")
+            unrest -= 0.05 * p.buildings.count("shrine")
         if p.development < p.dev_mark:
             unrest += 0.04
         holder = ps.titles[p.id].holder if p.id < len(ps.titles) else None
@@ -586,6 +594,10 @@ def crowd_year_tallied(world: World, record: EventRecord) -> None:
         p.unrest = unrest
         p.pressure = 0.0
         p.dev_mark = p.development
+        p.devastation = 0.0 if p.devastation < 0.02 else round(p.devastation * 0.75, 4)
+        if p.occupier is None:
+            cap = int(pop * MANPOWER_RATE * (1.0 + 0.25 * p.buildings.count("barracks")))
+            p.manpower = min(cap, p.manpower + int(0.25 * max(0, cap - p.manpower)))
         if unrest < 0.4:
             p.unrest_level = 0
         elif unrest < 0.7 and p.unrest_level == 2:

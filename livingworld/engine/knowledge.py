@@ -38,6 +38,48 @@ class Belief:
     source: str = "truth"
 
 
+@dataclass(frozen=True)
+class ProvinceInfo:
+    """What an observer knows about a province (Step 3a)."""
+
+    development: int
+    unrest: float
+    devastation: float
+    buildings: tuple[str, ...]
+    border: bool
+    population: int
+    manpower: int
+    owner: int | None
+
+
+@dataclass(frozen=True)
+class WarInfo:
+    """What an observer knows about a war (Step 3b). Sides are lists of Crown title ids."""
+
+    id: int
+    attackers: tuple[int, ...]
+    defenders: tuple[int, ...]
+    goal: tuple[int, ...]
+    score: int  # -100..100, attackers' view
+    weariness: tuple[float, float]
+    months: int
+    goal_held: int  # goal provinces currently occupied by the attackers
+    ended: bool = False
+
+
+@dataclass(frozen=True)
+class ArmyInfo:
+    id: int
+    war: int
+    side: int
+    party: int
+    strength: int
+    position: int
+    moving: bool
+    besieging: bool
+    commander: int | None
+
+
 class Knowledge:
     """Base class: typed helpers over ``believes``. Subclasses implement ``believes``."""
 
@@ -119,6 +161,88 @@ class Knowledge:
     def landless(self, c: int) -> bool:
         return self.rank(c) == 0
 
+    # ---- Step 3a: money ----------------------------------------------------------------------
+
+    def gold(self, c: int) -> int:
+        return int(self._value("gold", c, default=0))
+
+    def income(self, c: int) -> int:
+        return int(self._value("income", c, default=0))
+
+    def debt(self, c: int) -> int:
+        return int(self._value("debt", c, default=0))
+
+    def holdings(self, c: int) -> tuple[int, ...]:
+        """Provinces whose hold ``c`` holds directly."""
+        return tuple(self._value("holdings", c, default=()))
+
+    def province_info(self, pid: int) -> ProvinceInfo | None:
+        return self._value("province", pid)
+
+    # ---- Step 3b: war ------------------------------------------------------------------------
+
+    def crowns(self, c: int) -> tuple[int, ...]:
+        return tuple(self._value("crowns", c, default=()))
+
+    def neighbour_titles(self, title: int) -> tuple[int, ...]:
+        """Crown titles whose realms border the realm of ``title``."""
+        return tuple(self._value("neighbour_titles", title, default=()))
+
+    def strength(self, title: int) -> int:
+        """Soldiers under arms plus men that could be levied, for a Crown's whole polity."""
+        return int(self._value("strength", title, default=0))
+
+    def province_count(self, title: int) -> int:
+        return int(self._value("province_count", title, default=0))
+
+    def wars_of(self, title: int) -> tuple[int, ...]:
+        return tuple(self._value("wars_of", title, default=()))
+
+    def last_war_end(self, title: int) -> int | None:
+        return self._value("last_war_end", title)
+
+    def last_opportunism(self, title: int) -> int | None:
+        return self._value("last_opportunism", title)
+
+    def pretexts(self, c: int, target_title: int) -> tuple[tuple[str, tuple[int, ...]], ...]:
+        """Reasons ``c`` could give for attacking ``target_title``: ``(pretext, goal holds)``."""
+        return tuple(self._value("pretexts", c, target_title, default=()))
+
+    def war_info(self, war: int) -> WarInfo | None:
+        return self._value("war", war)
+
+    def army_info(self, army: int) -> ArmyInfo | None:
+        return self._value("army", army)
+
+    def enemy_holds(self, war: int, side: int) -> tuple[int, ...]:
+        """Provinces held by the other side of ``war`` that ``side`` has not yet occupied."""
+        return tuple(self._value("enemy_holds", war, side, default=()))
+
+    def enemy_armies(self, war: int, side: int) -> tuple[tuple[int, int, int], ...]:
+        """``(army, province, strength)`` of the other side's armies as ``side`` sees them."""
+        return tuple(self._value("enemy_armies", war, side, default=()))
+
+    def travel_time(self, a: int, b: int) -> int | None:
+        return self._value("travel_time", a, b)
+
+    def is_own_realm(self, title: int, realm: int) -> bool:
+        """Is ``realm`` one of the realms of ``title``'s polity?"""
+        return bool(self._value("own_realm", title, realm, default=False))
+
+    def is_captive(self, c: int) -> bool:
+        return bool(self._value("captive", c, default=False))
+
+    def capable_commanders(self, title: int) -> tuple[int, ...]:
+        """Living adult candidates to lead an army of ``title``'s polity (ruler first)."""
+        return tuple(self._value("commanders", title, default=()))
+
+
+POLITICS_KINDS = frozenset({
+    "gold", "income", "debt", "holdings", "province", "crowns", "neighbour_titles", "strength",
+    "province_count", "wars_of", "last_war_end", "last_opportunism", "pretexts", "war", "army",
+    "enemy_holds", "enemy_armies", "travel_time", "captive", "commanders", "own_realm",
+})  # fmt: skip
+
 
 class TruthKnowledge(Knowledge):
     """Returns the truth about everything (Step 2). ``observer`` is who is asking."""
@@ -131,6 +255,10 @@ class TruthKnowledge(Knowledge):
     def believes(self, fact: Fact) -> Belief | None:
         _w, ps = self._w, self._w.people
         k, s, a = fact.kind, fact.subject, fact.arg
+        if k in POLITICS_KINDS:
+            from livingworld.engine.politics.truth import politics_belief
+
+            return politics_belief(_w, self.turn, k, s, a)
         if k == "holder":
             if s is None or not 0 <= s < len(ps.titles):
                 return None

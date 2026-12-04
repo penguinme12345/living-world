@@ -1,0 +1,96 @@
+"""Political statistics read from the event log (Step 3): one pass, no world state needed.
+
+Everything is derived from events (``realm.year_tallied`` carries the yearly picture), so the
+same function can later feed viewers and the story detectors.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any
+
+from livingworld.contracts import EventRecord
+
+TURNS_PER_YEAR = 12
+
+
+def _pct(values: list[float], q: float) -> float | None:
+    if not values:
+        return None
+    xs = sorted(values)
+    i = min(len(xs) - 1, max(0, round(q * (len(xs) - 1))))
+    return round(xs[i], 3)
+
+
+def political_stats(events: Iterable[EventRecord], years: int) -> dict[str, Any]:
+    last_century_from = max(0, years - 100) * TURNS_PER_YEAR
+    wars: dict[int, list[int | str | None]] = {}  # id -> [started, ended, kind]
+    shares: list[float] = []
+    ruler_years = 0
+    ratios: list[float] = []
+    border_last = 0
+    border_all = 0
+    bankruptcies = 0
+    battles = 0
+    ceded = 0
+    for e in events:
+        t = e.type
+        if t == "war.declared":
+            wars[e.details["war"]] = [e.turn, None, e.details["kind"]]
+        elif t == "war.ended":
+            w = wars.get(e.details["war"])
+            if w is not None:
+                w[1] = e.turn
+            ceded += len(e.details.get("ceded", []))
+        elif t == "battle.fought":
+            battles += 1
+        elif t == "treasury.bankrupted":
+            bankruptcies += 1
+        elif t == "title.passed":
+            if e.details.get("reason") == "conquest" and e.details.get("province") is not None:
+                border_all += 1
+                if e.turn >= last_century_from:
+                    border_last += 1
+        elif t == "realm.year_tallied":
+            rulers = e.details["rulers"]
+            total = max(1, e.details["provinces"])
+            ruler_years += len(rulers)
+            shares.append(max((r[2] for r in rulers), default=0) / total)
+            for r in rulers:
+                if r[2] >= 3 and r[5] > 0:
+                    ratios.append(r[4] / r[5])
+            for m in e.details.get("marches", []):
+                if m[2] > 0:
+                    ratios.append(m[1] / m[2])
+    # longest run of yearly tallies with one ruler above half the map
+    longest = run = 0
+    for s in shares:
+        run = run + 1 if s > 0.5 else 0
+        longest = max(longest, run)
+    end = years * TURNS_PER_YEAR
+    war_months = sum(((w[1] if w[1] is not None else end) - w[0]) for w in wars.values())
+    non_revolt = [w for w in wars.values() if w[2] not in ("revolt", "uprising")]
+    return {
+        "wars": len(non_revolt),
+        "wars_by_kind": _count([w[2] for w in wars.values()]),
+        "battles": battles,
+        "holds_ceded": ceded,
+        "max_share_years": longest,
+        "max_share_peak": round(max(shares, default=0.0), 3),
+        "border_changes_last_century": border_last,
+        "border_changes": border_all,
+        "ratio_p05": _pct(ratios, 0.05),
+        "ratio_p95": _pct(ratios, 0.95),
+        "ratio_min": round(min(ratios), 3) if ratios else None,
+        "ratio_max": round(max(ratios), 3) if ratios else None,
+        "bankruptcies": bankruptcies,
+        "war_ruler_year_share": round(2 * war_months / 12 / ruler_years, 4) if ruler_years else 0.0,
+        "war_months_mean": round(war_months / max(1, len(wars)), 1),
+    }
+
+
+def _count(items: list[Any]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for x in items:
+        out[str(x)] = out.get(str(x), 0) + 1
+    return dict(sorted(out.items()))

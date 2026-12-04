@@ -20,20 +20,25 @@ from __future__ import annotations
 from types import ModuleType
 
 from livingworld.engine.people import events as _people_events  # noqa: F401  registers types
+from livingworld.engine.politics import events as _politics_events  # noqa: F401
 from livingworld.engine.systems import (
     calendar,
     court,
     crowd,
     development,
+    economy,
     family,
     genesis,
     harvest,
     health,
+    military,
     succession,
+    war,
 )
 
 ORDER: tuple[ModuleType, ...] = (
-    calendar, harvest, development, crowd, health, family, succession, court,
+    calendar, harvest, development, crowd, economy, war, military, health, family,
+    succession, court,
 )  # fmt: skip
 GENESIS: ModuleType = genesis
 

@@ -41,14 +41,22 @@
         <label><input type="radio" name="mode" value="unrest"> Unrest</label>
         <label><input type="radio" name="mode" value="terrain"> Terrain</label>
         <label><input type="radio" name="mode" value="development"> Development</label>
+        <label><input type="radio" name="mode" value="war"> War</label>
+        <label><input type="radio" name="mode" value="treasury"> Treasury</label>
+        <label><input type="radio" name="mode" value="debt"> Debt</label>
+        <label><input type="radio" name="mode" value="food"> Food</label>
+        <label><input type="radio" name="mode" value="devastation"> Devastation</label>
+        <label><input type="radio" name="mode" value="manpower"> Manpower</label>
+        <label><input type="checkbox" id="armies-toggle" checked> armies</label>
         <span id="hover" class="muted"></span>
       </div>
       <canvas id="map" width="10" height="10"></canvas>
+      <div id="overlay-legend" class="legend" hidden></div>
       <div id="realms"></div>
     </section>
     <aside id="side">
       <section id="inspect">
-        <nav id="nav"><a href="#/houses">Houses</a> <a href="#/titles">Titles</a></nav>
+        <nav id="nav"><a href="#/houses">Houses</a> <a href="#/titles">Titles</a> <a href="#/wars">Wars</a></nav>
         <h2 id="panel-title">Province</h2>
         <div id="panel" class="muted">Click a province on the map.</div>
       </section>
@@ -70,6 +78,7 @@
   </main>
   <script src="/static/tree.js"></script>
   <script src="/static/people.js"></script>
+  <script src="/static/politics.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

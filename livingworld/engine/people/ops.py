@@ -282,6 +282,7 @@ def emit_title_passed(
     to: int,
     reason: str,
     caused_by: list[int] | None = None,
+    extra: dict[str, int | None] | None = None,
 ) -> int:
     world = ctx.world
     ps = world.people
@@ -302,7 +303,14 @@ def emit_title_passed(
         "title.passed",
         actors=actors,
         place=title_place(world, title_id),
-        details={"title": title_id, "from": prev, "to": to, "reason": reason, "law": t.law},
+        details={
+            "title": title_id,
+            "from": prev,
+            "to": to,
+            "reason": reason,
+            "law": t.law,
+            **(extra or {}),
+        },
         caused_by=caused_by or [],
         summary_params={"reason": reason, "law": t.law},
         summary_key=f"title.passed.{reason}",
@@ -310,7 +318,11 @@ def emit_title_passed(
 
 
 def emit_liege_changed(
-    ctx: TurnContext, title_id: int, liege: int, caused_by: list[int] | None = None
+    ctx: TurnContext,
+    title_id: int,
+    liege: int,
+    caused_by: list[int] | None = None,
+    extra: dict[str, int | None] | None = None,
 ) -> int:
     world = ctx.world
     ps = world.people
@@ -326,7 +338,7 @@ def emit_liege_changed(
         "title.liege_changed",
         actors=actors,
         place=title_place(world, title_id),
-        details={"title": title_id, "liege": liege, "previous": t.liege},
+        details={"title": title_id, "liege": liege, "previous": t.liege, **(extra or {})},
         caused_by=caused_by or [],
     )
 

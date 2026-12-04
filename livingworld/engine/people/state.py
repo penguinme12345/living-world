@@ -58,6 +58,9 @@ class Character:
     # index (rebuilt on load): titles held, unordered; always sort before use
     titles: list[int] = field(default_factory=list)
     appeared_event: int = 0  # event that created this character (saved and hashed)
+    gold: int = 0  # treasury; negative = debt (Step 3a)
+    income: int = 0  # yearly receipts (tax plus tribute) seen at the last settlement
+    captor: int | None = None  # character holding this one prisoner (Step 3b)
 
     @property
     def alive(self) -> bool:
@@ -77,7 +80,8 @@ class Character:
             self.base_fertility, self.origin, self.house, self.health, self.illness, self.spouse,
             self.former_spouses, self.children, self.death_turn, self.death_cause, self.claims,
             self.opinions, self.in_court, self.regent, self.evolution_stage,
-            self.supernatural_traits, self.skills, self.appeared_event,
+            self.supernatural_traits, self.skills, self.appeared_event, self.gold, self.income,
+            self.captor,
         ]  # fmt: skip
 
     @classmethod
@@ -90,6 +94,8 @@ class Character:
             death_cause=v[20], claims=list(v[21]), opinions=[list(o) for o in v[22]],
             in_court=v[23], regent=v[24], evolution_stage=v[25],
             supernatural_traits=list(v[26]), skills=list(v[27]), appeared_event=v[28],
+            gold=v[29] if len(v) > 29 else 0, income=v[30] if len(v) > 30 else 0,
+            captor=v[31] if len(v) > 31 else None,
         )  # fmt: skip
 
 

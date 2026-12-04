@@ -254,6 +254,8 @@ class CharacterView(_Record):
     claims: list[int] = field(default_factory=list)  # title ids
     opinions: list[OpinionView] = field(default_factory=list)
     epithet: str | None = None
+    gold: int = 0  # treasury; negative = debt (Step 3a)
+    captor: int | None = None  # character holding this one prisoner (Step 3b)
     names: dict[str, str] = field(default_factory=dict)
     schema: str = CHARACTER_VIEW_SCHEMA
     schema_version: int = PEOPLE_SCHEMA_VERSION

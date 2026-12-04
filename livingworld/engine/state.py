@@ -18,6 +18,7 @@ import numpy as np
 from livingworld.contracts import dumps
 from livingworld.engine.config import WorldConfig
 from livingworld.engine.people.state import PeopleState
+from livingworld.engine.politics.state import PoliticsState
 
 GRID_ARRAYS = (
     "elevation",
@@ -113,8 +114,12 @@ class Province:
     static attribute raises ``AttributeError``."""
 
     __slots__ = (
+        "buildings",
         "dev_mark",
+        "devastation",
         "development",
+        "manpower",
+        "occupier",
         "owner",
         "population",
         "pressure",
@@ -155,6 +160,10 @@ class Province:
         self.unrest_level = 0  # 0, 1 (>= 0.5), 2 (>= 0.8): what province.unrest_rose announced
         self.pressure = 0.0  # unrest pressure gathered since the last tally (holder changes)
         self.dev_mark = development  # development at the last tally
+        self.devastation = 0.0  # war damage 0..1 (Step 3)
+        self.manpower = 0  # men available to levy (Step 3)
+        self.occupier: int | None = None  # realm id whose army occupies it (Step 3b)
+        self.buildings: list[str] = []  # Step 3a
 
     def static_dict(self) -> dict[str, Any]:
         return self.static.static_dict()
@@ -212,6 +221,7 @@ class World:
     map_hash: str
     realms: list[Realm] = field(default_factory=list)
     people: PeopleState = field(default_factory=PeopleState)
+    politics: PoliticsState = field(default_factory=PoliticsState)
     turn: int = 0  # completed turns; the next step() runs this turn index
     next_event_id: int = 1
 
@@ -221,11 +231,13 @@ class World:
             "next_event_id": self.next_event_id,
             "provinces": [
                 [p.id, p.development, p.owner, p.population, p.unrest, p.unrest_level,
-                 p.pressure, p.dev_mark]
+                 p.pressure, p.dev_mark, p.devastation, p.manpower, p.occupier,
+                 list(p.buildings)]
                 for p in self.provinces
             ],
             "realms": [r.to_dict() for r in self.realms],
             "people": self.people.to_dict(),
+            "politics": self.politics.to_dict(),
         }  # fmt: skip
 
     def state_hash(self) -> str:

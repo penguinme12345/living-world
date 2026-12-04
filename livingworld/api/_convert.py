@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from livingworld import __version__
 from livingworld.api.people import PeopleReads, entity_name
+from livingworld.api.politics import PoliticsReads, realm_debt
 from livingworld.contracts import (
     Border,
     EntityRef,
@@ -23,6 +24,7 @@ from livingworld.contracts import (
 )
 from livingworld.contracts.summaries import render_summary
 from livingworld.engine.config import TURNS_PER_YEAR
+from livingworld.engine.politics.truth import war_info
 from livingworld.engine.state import World
 from livingworld.engine.worldgen import GENERATOR_VERSION, TERRAIN_LEGEND
 from livingworld.eventlog import EventStore
@@ -125,8 +127,23 @@ def state_snapshot(world: World, last_event_id: int) -> StateSnapshot:
                 crown=crown,
                 population=p.population,
                 unrest=p.unrest,
+                devastation=round(p.devastation, 3),
+                manpower=p.manpower,
+                occupier=p.occupier,
+                buildings=list(p.buildings),
             )
         )
+    manpower = [0] * len(world.realms)
+    for p in world.provinces:
+        if p.owner is not None:
+            manpower[p.owner] += p.manpower
+    pol = world.politics
+    army = {}
+    for aid in pol.active_armies:
+        a = pol.armies[aid]
+        rid = ps.titles[a.party].realm
+        if rid is not None:
+            army[rid] = army.get(rid, 0) + a.strength
     realms = []
     for r in world.realms:
         t = ps.titles[r.title] if r.title is not None and r.title < len(ps.titles) else None
@@ -138,6 +155,17 @@ def state_snapshot(world: World, last_event_id: int) -> StateSnapshot:
                 ruler=ruler,
                 house=None if ruler is None else ps.characters[ruler].house,
                 law=None if t is None else t.law,
+                treasury=0 if ruler is None else ps.characters[ruler].gold,
+                income=0 if ruler is None else ps.characters[ruler].income,
+                debt=0 if ruler is None else realm_debt(world, ruler),
+                manpower=manpower[r.id], army_strength=army.get(r.id, 0),
+                at_war=[w for w in pol.active_wars
+                        if r.title is not None and pol.wars[w].side_of(r.title) is not None],
+                war_weariness=max(
+                    (max(war_info(world, w).weariness) for w in pol.active_wars  # type: ignore[union-attr]
+                     if r.title is not None and pol.wars[w].side_of(r.title) is not None),
+                    default=0.0,
+                ),
             )
         )  # fmt: skip
     return StateSnapshot(
@@ -161,7 +189,7 @@ class _TitleReads(PeopleReads):
         return self._w
 
 
-class EventReads(PeopleReads):
+class EventReads(PoliticsReads, PeopleReads):
     """Event queries shared by WorldReader and LiveSession; every record gets read-time text."""
 
     _store: EventStore

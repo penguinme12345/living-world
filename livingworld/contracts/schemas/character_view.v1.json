@@ -143,6 +143,18 @@
       "minimum": -9007199254740991,
       "type": "integer"
     },
+    "captor": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "children": {
       "items": {
         "maximum": 9007199254740991,
@@ -234,6 +246,11 @@
         "type": "integer"
       },
       "type": "array"
+    },
+    "gold": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
     },
     "health": {
       "maximum": 9007199254740991,

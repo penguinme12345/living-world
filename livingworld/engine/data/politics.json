@@ -1,0 +1,40 @@
+{
+  "_doc": "Step 3 tuning: economy and war knobs, kept as data like demography.json. Gold is an integer.",
+  "economy": {
+    "pop_per_gold": 10.0,
+    "tax_base": 0.4,
+    "tax_per_dev": 0.1,
+    "market_bonus": 0.3,
+    "tribute_rate": 0.25,
+    "court_rate": 0.35,
+    "soldier_upkeep": 1.0,
+    "estate_floor_years": 2.0,
+    "estate_drain": 0.25,
+    "bankrupt_years": 2.0,
+    "loan_rate_bp": 800,
+    "war_borrow_share": 0.5,
+    "build_margin_years": 1.0
+  },
+  "buildings": {
+    "granary": {"cost": 80, "dev": 1, "note": "faster growth"},
+    "market": {"cost": 120, "dev": 1, "note": "more tax"},
+    "fort": {"cost": 150, "dev": 0, "note": "slower sieges"},
+    "barracks": {"cost": 100, "dev": 0, "note": "more levies"},
+    "shrine": {"cost": 80, "dev": 0, "note": "less unrest"}
+  },
+  "war": {
+    "levy_fraction": 0.6,
+    "min_army": 80,
+    "reraise_cooldown": 3,
+    "max_armies_per_side": 3,
+    "peace_cap_share": 0.5,
+    "max_war_months": 120,
+    "min_war_months": 18,
+    "opportunism_cooldown_years": 15,
+    "cooldown_years": 22,
+    "max_active_wars": 6,
+    "decision_period": 3,
+    "siege_base_months": 5,
+    "unpaid_loss": 0.3
+  }
+}

@@ -58,10 +58,16 @@ RECENT_EVENTS = 20
 CALL_TIMEOUT = 60.0
 MAX_BODY_BYTES = 64 * 1024
 TPS_WINDOW = 2.0
+MAX_ARMIES = 200  # armies sent per call (the map layer needs no more)
+MAX_ENDED_WARS = 100  # finished wars sent per call, newest first
+WAR_EVENTS = 300
+HISTORY_YEARS = 60
+OVERLAY_MODES = ("war", "treasury", "debt", "food", "devastation", "unrest", "manpower")
 STATIC_FILES = {
     "index.html": "text/html; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
     "people.js": "text/javascript; charset=utf-8",
+    "politics.js": "text/javascript; charset=utf-8",
     "tree.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
 }
@@ -155,6 +161,8 @@ class Runtime:
         self._realm_names: dict[int, str] = {}
         self._realm_names_turn = -1
         self._entity_names: dict[tuple[str, int], str] = {}
+        self._political: dict[tuple[str, int], str] = {}
+        self._political_turn = -1
 
     # ---- lifecycle --------------------------------------------------------------------------
 
@@ -305,6 +313,8 @@ class Runtime:
                 return self._province_names.get(id_)
             if kind == "realm":
                 return self._realm_names.get(id_)
+            if kind in ("war", "army"):
+                return self._political_names(s, lookup).get((kind, id_))
             fn = getattr(s, kind, None) if kind in ("character", "house", "title") else None
             if fn is None:
                 return None
@@ -323,6 +333,22 @@ class Runtime:
             return self._entity_names[key]
 
         return lookup
+
+    def _political_names(
+        self, s: Session, lookup: Callable[[str, int], str | None]
+    ) -> dict[tuple[str, int], str]:
+        """Names of wars and armies, derived once per turn."""
+        turn = self._info.turn if self._info is not None else -1
+        if turn != self._political_turn:
+            self._political_turn = turn
+            self._political = {}
+            fn = getattr(s, "politics", None)
+            pol = _as_dict(fn()) if fn is not None else None
+            if isinstance(pol, dict):
+                for key, name in _political_names(pol, lookup).items():
+                    kind, _, id_ = key.partition(":")
+                    self._political[(kind, int(id_))] = name
+        return self._political
 
     def with_text(self, s: Session, events: Iterable[EventRecord]) -> list[EventRecord]:
         names = self.names(s)
@@ -504,6 +530,96 @@ def parse_types(raw: str | None) -> list[str] | None:
 
 
 # --------------------------------------------------------------------------------------------
+# Step 3 helpers: war and army names, name collection (contracts/politics.py shapes)
+# --------------------------------------------------------------------------------------------
+
+NameFn = Callable[[str, int], "str | None"]
+
+
+def war_name(war: dict[str, Any], lookup: NameFn) -> str:
+    """The engine's name if it sends one, else a plain one built from the two sides' realms."""
+    given = war.get("name")
+    if isinstance(given, str) and given:
+        return given
+
+    def lead(key: str) -> str:
+        ids = war.get(key) or []
+        return (lookup("realm", ids[0]) if ids and type(ids[0]) is int else None) or "?"
+
+    return f"War of {lead('attacker_realms')} and {lead('defender_realms')}"
+
+
+def army_name(army: dict[str, Any], lookup: NameFn) -> str:
+    given = army.get("name")
+    if isinstance(given, str) and given:
+        return given
+    commander = army.get("commander")
+    who = lookup("character", commander) if type(commander) is int else None
+    return f"Army of {who}" if who else f"Army {army.get('id', '?')}"
+
+
+def entity_names(lookup: NameFn, refs: Iterable[tuple[str, Any]]) -> dict[str, str]:
+    """``{"kind:id": display name}`` for the (kind, id) pairs the lookup knows."""
+    out: dict[str, str] = {}
+    for kind, id_ in refs:
+        if type(id_) is int and f"{kind}:{id_}" not in out:
+            found = lookup(kind, id_)
+            if found:
+                out[f"{kind}:{id_}"] = found
+    return out
+
+
+def _war_refs(w: dict[str, Any]) -> Iterable[tuple[str, Any]]:
+    for key in ("attacker_realms", "defender_realms"):
+        for rid in w.get(key) or []:
+            yield "realm", rid
+    yield "character", w.get("attacker_leader")
+    yield "character", w.get("defender_leader")
+    for pid in [*(w.get("goal") or []), *(w.get("occupied") or []), *(w.get("ceded") or [])]:
+        yield "province", pid
+    for cid in w.get("prisoners") or []:
+        yield "character", cid
+
+
+def _army_refs(a: dict[str, Any]) -> Iterable[tuple[str, Any]]:
+    yield "realm", a.get("realm")
+    yield "character", a.get("commander")
+    yield "character", a.get("owner")
+    yield "province", a.get("province")
+    yield "province", a.get("dest")
+    yield "province", a.get("siege_province")
+
+
+def _politics(s: Session) -> dict[str, Any]:
+    fn = getattr(s, "politics", None)
+    if fn is None:
+        raise ApiError(
+            HTTPStatus.NOT_IMPLEMENTED, "not_available", "this world has no politics() yet"
+        )
+    pol = _as_dict(fn())
+    return pol if isinstance(pol, dict) else {}
+
+
+def _active_armies(pol: dict[str, Any]) -> list[dict[str, Any]]:
+    armies = [
+        a for a in pol.get("armies") or []
+        if isinstance(a, dict) and a.get("ended_turn") is None and a.get("state") != "disbanded"
+    ]  # fmt: skip
+    return armies[:MAX_ARMIES]
+
+
+def _political_names(pol: dict[str, Any], lookup: NameFn) -> dict[str, str]:
+    """Names for every war and army in a snapshot (the engine's own, else a plain one)."""
+    names: dict[str, str] = {}
+    given = pol.get("names") if isinstance(pol.get("names"), dict) else {}
+    for w in pol.get("wars") or []:
+        names[f"war:{w['id']}"] = given.get(f"war:{w['id']}") or war_name(w, lookup)
+    for a in pol.get("armies") or []:
+        names[f"army:{a['id']}"] = given.get(f"army:{a['id']}") or army_name(a, lookup)
+    return names
+
+
+# --------------------------------------------------------------------------------------------
 # Endpoints (each returns a JSON-safe dict or raw bytes)
 # --------------------------------------------------------------------------------------------
 
@@ -634,12 +750,244 @@ def view_endpoint(
     return rt.call(go)
 
 
+def politics_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
+    """``/api/politics``: active wars (and the newest ended ones) plus the active armies."""
+    only_active = flag(query, "active") is True
+
+    def go(s: Session) -> dict[str, Any]:
+        pol = _politics(s)
+        wars = [w for w in pol.get("wars") or [] if isinstance(w, dict)]
+        live = [w for w in wars if w.get("ended_turn") is None]
+        done = [w for w in wars if w.get("ended_turn") is not None]
+        done.sort(key=lambda w: (w.get("ended_turn") or 0, w.get("id", 0)), reverse=True)
+        out = {k: v for k, v in pol.items() if k not in ("wars", "armies", "names")}
+        out["wars"] = live + ([] if only_active else done[:MAX_ENDED_WARS])
+        out["armies"] = _active_armies(pol)
+        lookup = rt.names(s)
+        names = dict(pol.get("names") or {})
+        names.update(_political_names({"wars": out["wars"], "armies": out["armies"]}, lookup))
+        for w in out["wars"]:
+            w.setdefault("name", names[f"war:{w['id']}"])
+            names.update(entity_names(lookup, _war_refs(w)))
+        for a in out["armies"]:
+            names.update(entity_names(lookup, _army_refs(a)))
+        out["names"] = names
+        return out
+
+    return rt.call(go)
+
+
+def war_endpoint(rt: Runtime, war_id: int) -> dict[str, Any]:
+    """``/api/wars/<id>``: the war, its newest events (with text) and who is named in them."""
+
+    def go(s: Session) -> dict[str, Any]:
+        pol = _politics(s)
+        war = next((w for w in pol.get("wars") or [] if w.get("id") == war_id), None)
+        if war is None:
+            raise not_found(f"no war {war_id}")
+        lookup = rt.names(s)
+        ref = EntityRef(kind="war", id=war_id)
+        recent = getattr(s, "recent", None)
+        if recent is not None:
+            found = list(reversed(recent(WAR_EVENTS, actor=ref)))
+        else:
+            found = list(s.events(0, MAX_EVENTS_LIMIT, actor=ref).events)
+        events = rt.with_text(s, found)
+        armies = [a for a in pol.get("armies") or [] if a.get("war") == war_id]
+        names = dict(pol.get("names") or {})
+        names.update(_political_names({"wars": [war], "armies": armies}, lookup))
+        names.update(entity_names(lookup, _war_refs(war)))
+        for a in armies:
+            names.update(entity_names(lookup, _army_refs(a)))
+        data = dict(war)
+        data.setdefault("name", names[f"war:{war_id}"])
+        return {
+            "war": data, "events": [e.to_dict() for e in events], "armies": armies, "names": names,
+        }  # fmt: skip
+
+    return rt.call(go)
+
+
+def _num(x: Any, default: float = 0.0) -> float:
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else default
+
+
+def economy_endpoint(rt: Runtime, realm_id: int) -> dict[str, Any]:
+    """``/api/realms/<id>/economy``: the realm, its land totals and (when the api has it) the
+    engine's EconomyView (income breakdown, yearly history, creditors)."""
+
+    def go(s: Session) -> dict[str, Any]:
+        state = s.state().to_dict()
+        realm = next((r for r in state["realms"] if r["id"] == realm_id), None)
+        if realm is None:
+            raise not_found(f"no realm {realm_id}")
+        owned = [p for p in state["provinces"] if p.get("owner") == realm_id]
+        buildings: dict[str, int] = {}
+        for p in owned:
+            for b in p.get("buildings") or []:
+                buildings[b] = buildings.get(b, 0) + 1
+        n = len(owned)
+        totals = {
+            "provinces": n,
+            "population": sum(int(_num(p.get("population"))) for p in owned),
+            "manpower": sum(int(_num(p.get("manpower"))) for p in owned),
+            "devastation_avg": sum(_num(p.get("devastation")) for p in owned) / n if n else 0.0,
+            "unrest_avg": sum(_num(p.get("unrest")) for p in owned) / n if n else 0.0,
+            "occupied": sum(1 for p in owned if p.get("occupier") is not None),
+            "buildings": buildings,
+        }
+        fn = getattr(s, "economy", None)
+        view = _as_dict(fn(realm_id)) if fn is not None else None
+        lookup = rt.names(s)
+        wars = [
+            w for w in _politics_wars(s)
+            if w.get("id") in (realm.get("at_war") or []) and w.get("ended_turn") is None
+        ]  # fmt: skip
+        out: dict[str, Any] = {
+            "realm": realm, "totals": totals, "economy": view if isinstance(view, dict) else None,
+            "wars": wars, "turn": state["turn"],
+        }  # fmt: skip
+        names = dict((view or {}).get("names") or {}) if isinstance(view, dict) else {}
+        names.update(_political_names({"wars": wars, "armies": []}, lookup))
+        refs: list[tuple[str, Any]] = [
+            ("character", realm.get("ruler")), ("house", realm.get("house")),
+        ]  # fmt: skip
+        for loan in (view or {}).get("creditors") or [] if isinstance(view, dict) else []:
+            refs += [("character", loan.get("lender")), ("character", loan.get("borrower"))]
+        for w in wars:
+            w.setdefault("name", names[f"war:{w['id']}"])
+            refs += list(_war_refs(w))
+        names.update(entity_names(lookup, refs))
+        out["names"] = names
+        return out
+
+    return rt.call(go)
+
+
+def _armies_of(s: Session) -> list[dict[str, Any]]:
+    return _active_armies(_politics(s)) if getattr(s, "politics", None) is not None else []
+
+
+def _politics_wars(s: Session) -> list[dict[str, Any]]:
+    if getattr(s, "politics", None) is None:
+        return []
+    return [w for w in _politics(s).get("wars") or [] if isinstance(w, dict)]
+
+
+def overlay_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
+    """``/api/overlay?mode=``: one number or category per province; the page only colours it."""
+    mode = query.get("mode", [""])[-1]
+    if mode not in OVERLAY_MODES:
+        raise bad_request(f"mode must be one of {', '.join(OVERLAY_MODES)}")
+    war_id = parse_int(query.get("war", [None])[-1], "war", -1, -1, 2**53 - 1)
+
+    def go(s: Session) -> dict[str, Any]:
+        state = s.state().to_dict()
+        realms = {r["id"]: r for r in state["realms"]}
+        provinces = state["provinces"]
+        info = {p.id: p for p in s.map().provinces}
+        values: dict[str, float] = {}
+        out: dict[str, Any] = {"mode": mode, "turn": state["turn"]}
+
+        def realm_of(p: dict[str, Any]) -> dict[str, Any] | None:
+            return realms.get(p.get("owner")) if p.get("owner") is not None else None
+
+        if mode == "war":
+            wars = [w for w in _politics_wars(s) if w.get("ended_turn") is None]
+            at_war = {rid for rid, r in realms.items() if r.get("at_war")}
+            side: dict[int, int] = {}
+            for w in wars:
+                if w.get("id") == war_id:
+                    for key, code in (("attacker_realms", 4), ("defender_realms", 5)):
+                        for rid in w.get(key) or []:
+                            side[rid] = code
+            besieged = {
+                a.get("siege_province") for a in _armies_of(s)
+                if a.get("siege_province") is not None
+            }  # fmt: skip
+            for p in provinces:
+                code = 0
+                if p.get("owner") in at_war:
+                    code = 1
+                if p.get("owner") in side:
+                    code = side[p["owner"]]
+                if p.get("occupier") is not None:
+                    code = 2
+                if p["id"] in besieged:
+                    code = 3
+                if p.get("owner") is not None or code:
+                    values[str(p["id"])] = code
+            out["kind"] = "category"
+            out["legend"] = [
+                {"value": 0, "label": "at peace", "rgb": [96, 112, 96]},
+                {"value": 1, "label": "realm at war", "rgb": [196, 150, 70]},
+                {"value": 2, "label": "occupied", "rgb": [176, 70, 70]},
+                {"value": 3, "label": "under siege", "rgb": [230, 60, 60]},
+                {"value": 4, "label": "attacker side", "rgb": [200, 110, 60]},
+                {"value": 5, "label": "defender side", "rgb": [70, 120, 200]},
+            ]
+        else:
+            for p in provinces:
+                r = realm_of(p)
+                v: float | None
+                if mode == "treasury":
+                    v = max(0.0, _num(r.get("treasury"))) if r else None
+                elif mode == "debt":
+                    v = max(_num(r.get("debt")), -_num(r.get("treasury"))) if r else None
+                    v = None if v is None else max(0.0, v)
+                elif mode == "food":
+                    # The state has no food figure yet: land quality, development and war damage.
+                    land = info[p["id"]].fertility if p["id"] in info else 0.5
+                    v = land * _num(p.get("development")) * (1 - _num(p.get("devastation")))
+                    out["estimated"] = True
+                elif mode == "devastation":
+                    v = _num(p.get("devastation"))
+                elif mode == "unrest":
+                    v = _num(p.get("unrest"))
+                else:  # manpower
+                    v = _num(p.get("manpower"))
+                if v is not None:
+                    values[str(p["id"])] = v
+            nums = list(values.values())
+            out["kind"] = "scalar"
+            out["legend"] = {
+                "min": min(nums, default=0.0), "max": max(nums, default=0.0),
+                "label": {
+                    "treasury": "ruler's gold", "debt": "ruler's debt",
+                    "food": "food", "devastation": "devastation", "unrest": "unrest",
+                    "manpower": "manpower",
+                }[mode],
+            }  # fmt: skip
+        out["values"] = values
+        return out
+
+    return rt.call(go)
+
+
 def chronicle_endpoint(rt: Runtime, house_id: int, query: dict[str, list[str]]) -> dict[str, Any]:
     after_id = parse_int(query.get("after_id", [None])[-1], "after_id", 0, 0, 2**53 - 1)
     limit = parse_int(query.get("limit", [None])[-1], "limit", 200, 1, MAX_EVENTS_LIMIT)
-    return view_endpoint(
+    data = view_endpoint(
         rt, "chronicle", house_id, what=f"house {house_id}", after_id=after_id, limit=limit
     )
+    return rt.call(lambda s: _tag_wars(rt, s, data))
+
+
+def _tag_wars(rt: Runtime, s: Session, data: dict[str, Any]) -> dict[str, Any]:
+    """Mark each chronicle line that belongs to a war, so the page can fold a war into one entry."""
+    lookup = rt.names(s)
+    wars: dict[str, str] = {}
+    for line in data.get("lines") or []:
+        record = s.event(line["event_id"]) if type(line.get("event_id")) is int else None
+        war = next((a for a in (record.actors if record else ()) if a.kind == "war"), None)
+        if war is not None:
+            line["war"] = war.id
+            wars[str(war.id)] = lookup("war", war.id) or f"War {war.id}"
+        if record is not None:
+            line["type"] = record.type
+    if wars:
+        data["wars"] = wars
+    return data
 
 
 def family_endpoint(rt: Runtime, character_id: int, query: dict[str, list[str]]) -> dict[str, Any]:
@@ -880,6 +1228,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(event_endpoint(rt, self._id(parts[2], "event")))
         elif len(parts) == 3 and parts[1] == "provinces":
             self._json(province_endpoint(rt, self._id(parts[2], "province")))
+        elif parts[1:] == ["politics"]:
+            self._json(politics_endpoint(rt, parse_qs(url.query)))
+        elif len(parts) == 3 and parts[1] == "wars":
+            self._json(war_endpoint(rt, self._id(parts[2], "war")))
+        elif len(parts) == 4 and parts[1] == "realms" and parts[3] == "economy":
+            self._json(economy_endpoint(rt, self._id(parts[2], "realm")))
+        elif parts[1:] == ["overlay"]:
+            self._json(overlay_endpoint(rt, parse_qs(url.query)))
         else:
             self._json(self._people(rt, parts[1:], parse_qs(url.query), url.path))
 

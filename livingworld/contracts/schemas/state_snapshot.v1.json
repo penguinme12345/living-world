@@ -24,6 +24,12 @@
     "ProvinceState": {
       "additionalProperties": true,
       "properties": {
+        "buildings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "crown": {
           "anyOf": [
             {
@@ -35,6 +41,9 @@
               "type": "null"
             }
           ]
+        },
+        "devastation": {
+          "type": "number"
         },
         "development": {
           "maximum": 9007199254740991,
@@ -58,7 +67,24 @@
           "minimum": -9007199254740991,
           "type": "integer"
         },
+        "manpower": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
         "march": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "occupier": {
           "anyOf": [
             {
               "maximum": 9007199254740991,
@@ -100,7 +126,25 @@
     "RealmView": {
       "additionalProperties": true,
       "properties": {
+        "army_strength": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "at_war": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "type": "array"
+        },
         "capital": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "debt": {
           "maximum": 9007199254740991,
           "minimum": -9007199254740991,
           "type": "integer"
@@ -127,6 +171,11 @@
           "minimum": -9007199254740991,
           "type": "integer"
         },
+        "income": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
         "law": {
           "anyOf": [
             {
@@ -136,6 +185,11 @@
               "type": "null"
             }
           ]
+        },
+        "manpower": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
         },
         "name": {
           "type": "string"
@@ -171,6 +225,14 @@
               "type": "null"
             }
           ]
+        },
+        "treasury": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "war_weariness": {
+          "type": "number"
         }
       },
       "required": [

@@ -81,6 +81,7 @@ def run_main(argv: list[str]) -> int:
         help="WorldConfig override, e.g. --set width=320 (repeatable)",
     )  # fmt: skip
     parser.add_argument("--generated-at", help="ISO-8601 UTC timestamp, or 'none' (default now)")
+    parser.add_argument("--jobs", type=int, default=1, help="worker processes (one seed each)")
     args = parser.parse_args(argv)
     try:
         seeds = _parse_seeds(args.seeds, args.seed_list)
@@ -105,7 +106,12 @@ def run_main(argv: list[str]) -> int:
     elif generated_at.lower() == "none":
         generated_at = None
     report, _runs = run_seeds(
-        seeds, args.years, overrides=overrides, generated_at=generated_at, progress=progress
+        seeds,
+        args.years,
+        overrides=overrides,
+        generated_at=generated_at,
+        progress=progress,
+        jobs=args.jobs,
     )
     path = write_report(report, _report_path(args.out))
     s = report.summary

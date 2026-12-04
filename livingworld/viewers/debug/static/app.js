@@ -6,7 +6,7 @@ const NO_PROVINCE = 65535;
 const FEED_KEEP = 3000;
 const FEED_SHOW = 400;
 // Event types that are bookkeeping, hidden by the "hide bookkeeping" toggle (the chronicle view).
-const BOOKKEEPING = ["calendar.", "crowd.year_tallied", "opinion.formed"];
+const BOOKKEEPING = ["calendar.", "crowd.year_tallied", "opinion.formed", "treasury.settled", "realm.year_tallied"];
 const GOLDEN = 0.6180339887498949;
 
 const TERRAIN_RGB = {
@@ -25,6 +25,8 @@ const S = {
   names: new Map(), titleById: new Map(), houses: null, houseById: new Map(),
   provState: new Map(), holderHouse: new Map(), maxPop: 1, vocab: {}, firstYear: 1,
   follow: null, followEvents: [],
+  // Step 3: wars, armies and map overlays (politics.js)
+  pol: { wars: [], armies: [], unavailable: false }, overlay: null, showArmies: true, warFocus: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -120,6 +122,7 @@ function baseColor(i) {
     if (S.mode === "terrain" && S.rivers[i]) rgb = [80, 130, 190];
     return pid === NO_PROVINCE ? shade(rgb, 0.7) : rgb;
   }
+  if (OVERLAY_MODES.has(S.mode)) return overlayRgb(pid);
   if (S.mode === "development") return S.dev && S.dev[pid] > 0 ? devRgb(S.dev[pid]) : UNOWNED;
   const ps = S.provState.get(pid);
   if (S.mode === "population") return ps && ps.population > 0 ? heatRgb(ps.population / S.maxPop) : UNOWNED;
@@ -185,6 +188,7 @@ function renderMap() {
     }
   }
   ctx.putImageData(img, 0, 0);
+  drawArmyLayer(ctx);
 }
 
 function cellAt(evt) {
@@ -205,7 +209,8 @@ function renderRealms() {
     const item = el("span", null, "realm");
     const sw = el("span", null, "swatch");
     sw.style.background = css(realmRgb(r.id));
-    item.append(sw, el("span", r.name + " (" + r.province_count + ")"));
+    item.append(sw, refLink("realm", r.id, { label: r.name + " (" + r.province_count + ")" }));
+    if (r.at_war && r.at_war.length) item.append(el("span", " at war", "flag"));
     box.append(item);
   }
 }
@@ -249,6 +254,9 @@ async function loadState() {
   S.stateTurn = st.turn;
   S.lastStateFetch = Date.now();
   if (S.mode === "house") await loadHolderHouses();
+  await loadPolitics();
+  await loadOverlay();
+  renderOverlayLegend();
   renderMap();
   renderRealms();
   if (S.selected !== null) loadProvince(S.selected).catch(showError);
@@ -531,10 +539,16 @@ function wire() {
   for (const r of document.querySelectorAll("input[name=mode]")) {
     r.addEventListener("change", async (e) => {
       S.mode = e.target.value;
-      try { if (S.mode === "house") await loadHolderHouses(); } catch (err) { showError(err); }
+      try {
+        if (S.mode === "house") await loadHolderHouses();
+        if (S.mode !== "war") S.warFocus = null;
+        await loadOverlay();
+        renderOverlayLegend();
+      } catch (err) { showError(err); }
       renderMap();
     });
   }
+  $("armies-toggle").addEventListener("change", (e) => { S.showArmies = e.target.checked; renderMap(); });
   $("filter").addEventListener("input", renderFeed);
   $("only-selected").addEventListener("change", renderFeed);
   $("hide-calendar").addEventListener("change", renderFeed);
@@ -547,7 +561,7 @@ function wire() {
     if (pid === null) { $("hover").textContent = ""; return; }
     const owner = S.owner && S.owner[pid] >= 0 ? S.realms.get(S.owner[pid]) : null;
     const ps = S.provState.get(pid);
-    const extra = ps && S.mode === "population" ? " - pop " + ps.population : ps && S.mode === "unrest" ? " - unrest " + ps.unrest.toFixed(2) : "";
+    const extra = ps && S.mode === "population" ? " - pop " + ps.population : ps && S.mode === "unrest" ? " - unrest " + ps.unrest.toFixed(2) : overlayText(pid);
     $("hover").textContent = provinceName(pid) + (owner ? " - " + owner.name : "") + extra;
   });
   window.addEventListener("resize", () => { const old = S.scale; fitScale(); if (S.scale !== old) renderMap(); });

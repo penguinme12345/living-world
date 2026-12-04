@@ -31,6 +31,9 @@ CHRONICLE_EXCLUDED = (
     "crowd.year_tallied",
     "character.fell_ill",
     "character.recovered",
+    "treasury.inherited",
+    "army.marched",
+    "army.arrived",
 )
 REASON_TEXT = {
     "passed_over": "was passed over in favour of them",
@@ -52,6 +55,18 @@ def entity_name(world: World, kind: str, id_: int) -> str | None:
         return f"{world.config.vocabulary.get('house', 'House')} {ps.houses[id_].name}"
     if kind == "title" and 0 <= id_ < len(ps.titles):
         return ps.titles[id_].name
+    if kind == "war":
+        from livingworld.api.politics import war_name
+
+        return war_name(world, id_)
+    if kind == "army":
+        from livingworld.api.politics import army_name
+
+        return army_name(world, id_)
+    if kind == "loan":
+        from livingworld.api.politics import loan_name
+
+        return loan_name(world, id_)
     if kind == "species":
         sp = species_table().get(str(id_))
         return None if sp is None else sp.name
@@ -148,6 +163,7 @@ class PeopleReads:
             former_spouses=list(c.former_spouses), children=list(c.children), titles=titles,
             primary_title=None if pt is None else pt.id, liege=liege, regent=c.regent,
             wards=wards, claims=list(c.claims), opinions=opinions, epithet=None, names=names,
+            gold=c.gold, captor=c.captor,
         )  # fmt: skip
 
     def characters(self, ids: Sequence[int]) -> list[CharacterView]:

@@ -528,9 +528,18 @@ class ProvinceState:
     crown: int | None = None  # title id of the Crown at the top of the liege chain
     population: int = 0
     unrest: float = 0.0  # 0..1
+    devastation: float = 0.0  # 0..1, war damage; hurts growth, tax and manpower (Step 3a)
+    manpower: int = 0  # men available to be levied (Step 3a)
+    occupier: int | None = None  # realm id whose army occupies the province (Step 3b)
+    buildings: list[str] = field(default_factory=list)  # Step 3a
 
     def __post_init__(self) -> None:
         check_int(self.id, "province_state.id")
+        _set(self, "devastation", float(check_number(self.devastation, "province.devastation")))
+        check_int(self.manpower, f"province_state[{self.id}].manpower")
+        if self.occupier is not None:
+            check_int(self.occupier, f"province_state[{self.id}].occupier")
+        _set(self, "buildings", list(check_list(self.buildings, "province.buildings")))
         for name in ("owner", "holder", "march", "crown"):
             if getattr(self, name) is not None:
                 check_int(getattr(self, name), f"province_state[{self.id}].{name}")
@@ -548,6 +557,10 @@ class ProvinceState:
             "crown": self.crown,
             "population": self.population,
             "unrest": self.unrest,
+            "devastation": self.devastation,
+            "manpower": self.manpower,
+            "occupier": self.occupier,
+            "buildings": list(self.buildings),
         }
 
     @classmethod
@@ -567,6 +580,13 @@ class ProvinceState:
             crown=opt("crown"),
             population=check_int(get_field(d, "population", path, 0), f"{path}.population"),
             unrest=check_number(get_field(d, "unrest", path, 0.0), f"{path}.unrest"),
+            devastation=check_number(get_field(d, "devastation", path, 0.0), f"{path}.devastation"),
+            manpower=check_int(get_field(d, "manpower", path, 0), f"{path}.manpower"),
+            occupier=opt("occupier"),
+            buildings=[
+                check_str(b, f"{path}.buildings[]")
+                for b in check_list(get_field(d, "buildings", path, []), f"{path}.buildings")
+            ],
         )
 
 
@@ -582,8 +602,19 @@ class RealmView:
     ruler: int | None = None  # character id
     house: int | None = None  # the ruler's house
     law: str | None = None  # succession law of the primary title
+    treasury: int = 0  # the ruler's gold; negative = debt (Step 3a)
+    income: int = 0  # the ruler's yearly income estimate (Step 3a)
+    debt: int = 0  # the ruler's outstanding loans, principal (Step 3a)
+    manpower: int = 0  # men available to be levied in the realm (Step 3a)
+    army_strength: int = 0  # soldiers under arms (Step 3b)
+    at_war: list[int] = field(default_factory=list)  # ids of active wars (Step 3b)
+    war_weariness: float = 0.0  # 0..1 (Step 3b)
 
     def __post_init__(self) -> None:
+        for name in ("treasury", "income", "debt", "manpower", "army_strength"):
+            check_int(getattr(self, name), f"realm[{self.id}].{name}")
+        _set(self, "at_war", [check_int(x, "realm.at_war[]") for x in self.at_war])
+        _set(self, "war_weariness", float(check_number(self.war_weariness, "realm.war_weariness")))
         check_int(self.id, "realm.id")
         check_str(self.name, f"realm[{self.id}].name")
         check_str(self.tier, f"realm[{self.id}].tier")
@@ -607,6 +638,13 @@ class RealmView:
             "ruler": self.ruler,
             "house": self.house,
             "law": self.law,
+            "treasury": self.treasury,
+            "income": self.income,
+            "debt": self.debt,
+            "manpower": self.manpower,
+            "army_strength": self.army_strength,
+            "at_war": list(self.at_war),
+            "war_weariness": self.war_weariness,
         }
 
     @classmethod
@@ -625,6 +663,20 @@ class RealmView:
             ruler=_opt_int(d, "ruler", path),
             house=_opt_int(d, "house", path),
             law=_opt_str(d, "law", path),
+            treasury=check_int(get_field(d, "treasury", path, 0), f"{path}.treasury"),
+            income=check_int(get_field(d, "income", path, 0), f"{path}.income"),
+            debt=check_int(get_field(d, "debt", path, 0), f"{path}.debt"),
+            manpower=check_int(get_field(d, "manpower", path, 0), f"{path}.manpower"),
+            army_strength=check_int(
+                get_field(d, "army_strength", path, 0), f"{path}.army_strength"
+            ),
+            at_war=[
+                check_int(x, f"{path}.at_war[]")
+                for x in check_list(get_field(d, "at_war", path, []), f"{path}.at_war")
+            ],
+            war_weariness=check_number(
+                get_field(d, "war_weariness", path, 0.0), f"{path}.war_weariness"
+            ),
         )
 
 

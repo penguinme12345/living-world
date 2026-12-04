@@ -17,6 +17,7 @@ import numpy as np
 
 from livingworld.contracts import dumps
 from livingworld.engine.config import WorldConfig
+from livingworld.engine.people.state import PeopleState
 
 GRID_ARRAYS = (
     "elevation",
@@ -111,7 +112,16 @@ class Province:
     the dynamic fields ``development`` and ``owner``, which only reducers assign. Assigning a
     static attribute raises ``AttributeError``."""
 
-    __slots__ = ("development", "owner", "static")
+    __slots__ = (
+        "dev_mark",
+        "development",
+        "owner",
+        "population",
+        "pressure",
+        "static",
+        "unrest",
+        "unrest_level",
+    )
 
     # Read-only views of the static facts; set below for every ProvinceStatic field.
     id: int
@@ -140,6 +150,11 @@ class Province:
         self.static = static if static is not None else ProvinceStatic(**facts)
         self.development = development
         self.owner = owner
+        self.population = 0  # crowd tier (Step 2); set by the world.created reducer
+        self.unrest = 0.0
+        self.unrest_level = 0  # 0, 1 (>= 0.5), 2 (>= 0.8): what province.unrest_rose announced
+        self.pressure = 0.0  # unrest pressure gathered since the last tally (holder changes)
+        self.dev_mark = development  # development at the last tally
 
     def static_dict(self) -> dict[str, Any]:
         return self.static.static_dict()
@@ -164,6 +179,7 @@ class Realm:
     capital: int
     founded_turn: int
     founding_event: int
+    title: int | None = None  # the Crown's title id (Step 2)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -173,6 +189,7 @@ class Realm:
             "capital": self.capital,
             "founded_turn": self.founded_turn,
             "founding_event": self.founding_event,
+            "title": self.title,
         }
 
 
@@ -194,6 +211,7 @@ class World:
     initial_development: list[int]
     map_hash: str
     realms: list[Realm] = field(default_factory=list)
+    people: PeopleState = field(default_factory=PeopleState)
     turn: int = 0  # completed turns; the next step() runs this turn index
     next_event_id: int = 1
 
@@ -201,9 +219,14 @@ class World:
         return {
             "turn": self.turn,
             "next_event_id": self.next_event_id,
-            "provinces": [[p.id, p.development, p.owner] for p in self.provinces],
+            "provinces": [
+                [p.id, p.development, p.owner, p.population, p.unrest, p.unrest_level,
+                 p.pressure, p.dev_mark]
+                for p in self.provinces
+            ],
             "realms": [r.to_dict() for r in self.realms],
-        }
+            "people": self.people.to_dict(),
+        }  # fmt: skip
 
     def state_hash(self) -> str:
         payload = {"map_hash": self.map_hash, **self.dynamic_dict()}

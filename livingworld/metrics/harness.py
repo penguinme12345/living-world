@@ -17,15 +17,17 @@ from __future__ import annotations
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from livingworld.contracts import JSONValue, Metric, QualityReport, RunInfo, SeedValue
+from livingworld.contracts import EventRecord, JSONValue, Metric, QualityReport, RunInfo, SeedValue
 from livingworld.engine import Simulation, WorldConfig, hash_chain, rebuild_from_log
 from livingworld.engine.config import TURNS_PER_YEAR
 from livingworld.engine.events import bookkeeping_types
+from livingworld.engine.people import invariants
+from livingworld.engine.state import World
 from livingworld.metrics.registry import METRICS
 from livingworld.metrics.report import build_report
 
@@ -49,6 +51,15 @@ class SeedRun:
     save_load_match: bool
     chain_head: str
     final_state_hash: str
+    reigns: list[float] = field(default_factory=list)  # completed reign lengths, years
+    houses_founded: int = 0  # after genesis
+    houses_extinct: int = 0
+    houses_alive: int = 0
+    characters_alive: int = 0
+    rulers: int = 0
+    titles_without_holder: int = 0  # summed over the yearly sweeps
+    orphaned_vassals: int = 0
+    other_violations: int = 0
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -62,6 +73,23 @@ class SeedRun:
     @property
     def total_events(self) -> int:
         return sum(self.event_counts.values())
+
+
+def completed_reigns(world: World, events: Iterable[EventRecord]) -> list[float]:
+    """Lengths (years) of completed March and Crown reigns that began after genesis."""
+    started: dict[int, int | None] = {}
+    out: list[float] = []
+    for e in events:
+        if e.type != "title.passed":
+            continue
+        tid = e.details["title"]
+        if world.people.titles[tid].tier < 1:
+            continue
+        begun = started.get(tid)
+        if begun is not None:
+            out.append((e.turn - begun) / TURNS_PER_YEAR)
+        started[tid] = None if e.details["reason"] == "genesis" else e.turn
+    return out
 
 
 def _save_load_matches(config: WorldConfig, check_turns: int, save_turn: int, expect: Any) -> bool:
@@ -95,15 +123,32 @@ def run_seed(
     sim = Simulation.create(config, commit_every=TURNS_PER_YEAR)
     worldgen_seconds = time.perf_counter() - t0
     try:
+        run_seconds = 0.0
+        bad = {"titles_without_holder": 0, "orphaned_vassals": 0, "other": 0}
+        done = 0
+        while done < turns:
+            chunk = min(TURNS_PER_YEAR, turns - done)
+            t1 = time.perf_counter()
+            sim.step(chunk)
+            run_seconds += time.perf_counter() - t1
+            done += chunk
+            for key, found in invariants.check(sim.world).items():
+                bad[key if key in bad else "other"] += len(found)
         t1 = time.perf_counter()
-        sim.step(turns)
         sim.flush()
-        run_seconds = time.perf_counter() - t1
+        run_seconds += time.perf_counter() - t1
         counts = sim.store.counts_by_type()
+        ps = sim.world.people
+        reigns = completed_reigns(sim.world, sim.store.iter_all())
+        rulers = len({t.holder for t in ps.titles if t.tier == 2 and t.holder is not None})
         final_hash = sim.state_hash()
         replay = rebuild_from_log(config, sim.store, sim.turn).state_hash() == final_hash
         province_count = len(sim.world.provinces)
         realm_count = len(sim.world.realms)
+        founded = sum(1 for h in ps.houses if h.founded_turn > 0)
+        extinct = sum(1 for h in ps.houses if h.extinct_turn is not None)
+        alive_houses = sum(1 for h in ps.houses if h.extinct_turn is None)
+        alive_chars = len(ps.living)
     finally:
         sim.close()
 
@@ -125,6 +170,15 @@ def run_seed(
         save_load_match=save_load,
         chain_head=a.head,
         final_state_hash=final_hash,
+        reigns=reigns,
+        houses_founded=founded,
+        houses_extinct=extinct,
+        houses_alive=alive_houses,
+        characters_alive=alive_chars,
+        rulers=rulers,
+        titles_without_holder=bad["titles_without_holder"],
+        orphaned_vassals=bad["orphaned_vassals"],
+        other_violations=bad["other"],
     )
 
 
@@ -142,6 +196,14 @@ def _git_commit() -> str | None:
     if out.returncode != 0:
         return None
     return out.stdout.strip() or None
+
+
+def _mean(xs: Sequence[float]) -> float:
+    return round(sum(xs) / len(xs), 2) if xs else 0.0
+
+
+def _share(n: int, total: int) -> float:
+    return round(n / total, 4) if total else 0.0
 
 
 def _band_distance(value: float, low: float | None, high: float | None) -> float:
@@ -209,6 +271,46 @@ def compute_metrics(runs: Sequence[SeedRun]) -> list[Metric]:
             worst = max(runs, key=lambda r: (shares[r.seed][0], -r.seed))
             value = round(shares[worst.seed][0], 4)
             detail = {"top_type": shares[worst.seed][1], "excluded_types": list(excluded)}
+        elif m.name == "reign_length_mean":
+            ps = per_seed(lambda r: _mean(r.reigns))
+            vals = [sv.value for sv in ps if sv.value is not None]
+            value = round(sum(vals) / len(vals), 2) if vals else 0.0
+            detail = {"completed_reigns": {str(r.seed): len(r.reigns) for r in runs}}
+        elif m.name == "reign_length_short_share":
+            ps = per_seed(lambda r: _share(sum(1 for x in r.reigns if x < 2), len(r.reigns)))
+            value = round(sum(sv.value or 0.0 for sv in ps) / len(ps), 4)
+        elif m.name == "houses_founded_per_century":
+            ps = per_seed(lambda r: round(r.houses_founded * 100 / max(1, r.years), 2))
+            value = round(sum(sv.value or 0.0 for sv in ps) / len(ps), 2)
+            detail = {"houses_founded": {str(r.seed): r.houses_founded for r in runs}}
+        elif m.name == "houses_extinct_per_century":
+            ps = per_seed(lambda r: round(r.houses_extinct * 100 / max(1, r.years), 2))
+            value = round(sum(sv.value or 0.0 for sv in ps) / len(ps), 2)
+            detail = {"houses_extinct": {str(r.seed): r.houses_extinct for r in runs}}
+        elif m.name == "houses_churn":
+            ps = per_seed(lambda r: float(min(r.houses_founded, r.houses_extinct)))
+            value = min(sv.value or 0.0 for sv in ps)
+        elif m.name == "titles_without_holder":
+            ps = per_seed(lambda r: float(r.titles_without_holder))
+            value = max(sv.value or 0.0 for sv in ps)
+        elif m.name == "orphaned_vassals":
+            ps = per_seed(lambda r: float(r.orphaned_vassals))
+            value = max(sv.value or 0.0 for sv in ps)
+            detail = {"other_violations": {str(r.seed): r.other_violations for r in runs}}
+        elif m.name == "houses_alive":
+            ps = per_seed(lambda r: float(r.houses_alive))
+            value = round(sum(sv.value or 0.0 for sv in ps) / len(ps), 2)
+        elif m.name == "realm_count":
+            ps = per_seed(lambda r: float(r.rulers))
+            value = round(sum(sv.value or 0.0 for sv in ps) / len(ps), 2)
+            detail = {"min": min(r.rulers for r in runs), "max": max(r.rulers for r in runs)}
+        elif m.name == "characters_alive":
+            ps = per_seed(lambda r: float(r.characters_alive))
+            value = round(sum(sv.value or 0.0 for sv in ps) / len(ps), 2)
+            detail = {
+                "min": min(r.characters_alive for r in runs),
+                "max": max(r.characters_alive for r in runs),
+            }
         elif m.name == "province_count":
             ps = per_seed(lambda r: float(r.province_count))
             lo = m.target.min if m.target else None
@@ -250,9 +352,11 @@ def run_seeds(
         if progress is not None:
             progress(r)
     notes = [
-        "Step 1 harness: determinism, speed, event-type share, province count and events per "
-        "year are measured; later-step metrics stay pending, so overall is at best incomplete.",
-        "turns_per_second and event_type_max_share are not gates until Steps 2 and 3.",
+        "Steps 1 and 2 harness: determinism, speed, event-type share, province count, events "
+        "per year, reigns, houses and the yearly invariant sweeps are measured; later-step "
+        "metrics stay pending, so overall is at best incomplete.",
+        "event_type_max_share is not a gate until Step 3. Reign length is read from the log "
+        "(non-genesis reigns of Marches and Crowns).",
     ]
     if overrides:
         notes.append(f"config overrides: {sorted(overrides.items())!r}")

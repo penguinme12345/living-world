@@ -30,13 +30,15 @@ def test_report_fills_active_metrics() -> None:
     assert [sv.seed for sv in det.per_seed] == [1, 2]
     share = by["event_type_max_share"]
     assert "calendar.year_began" in share.detail["excluded_types"]  # type: ignore[operator]
-    assert share.detail["top_type"] in ("province.harvest", "province.development_changed")
+    assert not str(share.detail["top_type"]).startswith("calendar.")
     pc = by["province_count"]
     assert pc.value == min(r.province_count for r in runs) and pc.verdict == "low"
     assert report.summary.overall == "fail", "small worlds fail the province_count gate"
     epy = by["events_per_year"]
     assert epy.verdict == "no_band" and epy.value and epy.value > 0
-    assert by["reign_length_mean"].status == "pending"
+    assert by["reign_length_mean"].status == "active"
+    assert by["titles_without_holder"].value == 0 and by["orphaned_vassals"].value == 0
+    assert by["characters_alive"].value and by["characters_alive"].value > 0
     assert compute_metrics(runs) == report.metrics
 
 

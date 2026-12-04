@@ -1,4 +1,5 @@
 {
+  "character_count": 0,
   "config_hash": "0f3a9c2e5b7d",
   "date": {
     "month": 4,
@@ -7,6 +8,7 @@
   "engine_version": "0.1.0",
   "first_year": 1,
   "generator_version": 1,
+  "house_count": 0,
   "last_event_id": 6,
   "map_hash": "9be1c0aa",
   "province_count": 3,

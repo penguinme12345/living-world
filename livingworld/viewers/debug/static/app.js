@@ -5,6 +5,8 @@
 const NO_PROVINCE = 65535;
 const FEED_KEEP = 3000;
 const FEED_SHOW = 400;
+// Event types that are bookkeeping, hidden by the "hide bookkeeping" toggle (the chronicle view).
+const BOOKKEEPING = ["calendar.", "crowd.year_tallied", "opinion.formed"];
 const GOLDEN = 0.6180339887498949;
 
 const TERRAIN_RGB = {
@@ -19,6 +21,10 @@ const S = {
   map: null, ids: null, terrain: null, water: null, rivers: null, provinces: new Map(),
   owner: null, dev: null, realms: new Map(), stateTurn: -1, lastStateFetch: 0,
   status: null, lastEventId: 0, feed: [], mode: "owner", selected: null, scale: 4,
+  // Step 2: people, titles, names and the follow feed (see people.js)
+  names: new Map(), titleById: new Map(), houses: null, houseById: new Map(),
+  provState: new Map(), holderHouse: new Map(), maxPop: 1, vocab: {}, firstYear: 1,
+  follow: null, followEvents: [],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -77,7 +83,8 @@ function hslToRgb(h, s, l) {
   return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
 }
 
-// Same rule for every viewer: colour comes from the realm id, never from the contract.
+// Same rule for every viewer: colour comes from the id, never from the contract. Houses use a
+// second hue offset (people.js houseRgb) so a house and a realm with one id differ.
 function realmRgb(id) {
   const h = (((id * GOLDEN) % 1) + 1) % 1;
   return hslToRgb(h, 0.55, 0.55);
@@ -99,13 +106,6 @@ function provinceName(id) {
   return p ? p.name : "province #" + id;
 }
 
-function refText(ref) {
-  if (!ref) return "-";
-  if (ref.kind === "province") return provinceName(ref.id);
-  if (ref.kind === "realm" && S.realms.has(ref.id)) return S.realms.get(ref.id).name;
-  return ref.kind + " #" + ref.id;
-}
-
 // ---- map -------------------------------------------------------------------------------------
 
 function baseColor(i) {
@@ -121,8 +121,27 @@ function baseColor(i) {
     return pid === NO_PROVINCE ? shade(rgb, 0.7) : rgb;
   }
   if (S.mode === "development") return S.dev && S.dev[pid] > 0 ? devRgb(S.dev[pid]) : UNOWNED;
+  const ps = S.provState.get(pid);
+  if (S.mode === "population") return ps && ps.population > 0 ? heatRgb(ps.population / S.maxPop) : UNOWNED;
+  if (S.mode === "unrest") return ps && ps.population > 0 ? heatRgb(ps.unrest) : UNOWNED;
+  if (S.mode === "march") {
+    return ps && ps.march !== null && ps.march !== undefined ? realmRgb(ps.march) : ownerRgb(pid);
+  }
+  if (S.mode === "house") {
+    const hh = ps && ps.holder !== null && ps.holder !== undefined ? S.holderHouse.get(ps.holder) : undefined;
+    return hh === undefined || hh === null ? UNOWNED : houseRgb(hh);
+  }
+  return ownerRgb(pid);
+}
+
+function ownerRgb(pid) {
   const owner = S.owner ? S.owner[pid] : -1;
   return owner >= 0 ? realmRgb(owner) : UNOWNED;
+}
+
+function heatRgb(t) {
+  const x = Math.max(0, Math.min(1, t));
+  return [Math.round(50 + 190 * x), Math.round(70 + 60 * (1 - x)), Math.round(110 - 70 * x)];
 }
 
 function ownerAt(pid) {
@@ -221,12 +240,35 @@ async function loadState() {
   }
   S.owner = owner;
   S.dev = dev;
+  S.provState = new Map(st.provinces.map((p) => [p.id, p]));
+  S.maxPop = Math.max(1, ...st.provinces.map((p) => p.population || 0));
+  S.titleById = new Map((st.titles || []).map((t) => [t.id, t]));
+  for (const t of st.titles || []) learnNames(t.names);
+  for (const r of st.realms) S.names.set("realm:" + r.id, r.name);
   S.realms = new Map(st.realms.map((r) => [r.id, r]));
   S.stateTurn = st.turn;
   S.lastStateFetch = Date.now();
+  if (S.mode === "house") await loadHolderHouses();
   renderMap();
   renderRealms();
   if (S.selected !== null) loadProvince(S.selected).catch(showError);
+}
+
+// House mode colours a province by the house of its hold's holder; the state only has the holder.
+async function loadHolderHouses() {
+  const need = [];
+  for (const p of S.provState.values()) {
+    if (p.holder !== null && p.holder !== undefined && !S.holderHouse.has(p.holder)) need.push(p.holder);
+  }
+  const ids = [...new Set(need)];
+  for (let i = 0; i < ids.length; i += 200) {
+    const d = await api("/api/characters?ids=" + ids.slice(i, i + 200).join(","));
+    for (const c of d.characters || []) {
+      S.holderHouse.set(c.id, c.house === undefined ? null : c.house);
+      S.names.set("character:" + c.id, charName(c));
+    }
+    for (const id of ids.slice(i, i + 200)) if (!S.holderHouse.has(id)) S.holderHouse.set(id, null);
+  }
 }
 
 async function pullEvents() {
@@ -239,6 +281,7 @@ async function pullEvents() {
   }
   if (S.feed.length > FEED_KEEP) S.feed.splice(0, S.feed.length - FEED_KEEP);
   renderFeed();
+  if (S.follow) refreshFollow().catch(showError);
 }
 
 // ---- panels ----------------------------------------------------------------------------------
@@ -265,46 +308,64 @@ function eventLine(e) {
   const li = el("li");
   li.append(el("span", shortDate(e.date), "when"), el("span", e.text || e.type));
   li.append(el("span", e.type, "etype"));
+  const seen = new Set();
+  for (const a of e.actors || []) {
+    if (!["character", "house"].includes(a.kind) || seen.has(a.kind + a.id) || a.role === "house") continue;
+    seen.add(a.kind + a.id);
+    const chip = refLink(a.kind, a.id, { follow: false });
+    chip.classList.add("actor");
+    chip.addEventListener("click", (ev) => ev.stopPropagation());
+    li.append(chip);
+  }
   if (e.visibility && e.visibility !== "public") li.append(el("span", e.visibility, "secret"));
   li.addEventListener("click", () => showEvent(e.id).catch(showError));
   return li;
 }
 
+function renderFollowBanner() {
+  const box = $("follow-banner");
+  if (!S.follow) { box.hidden = true; return; }
+  box.hidden = false;
+  const stop = el("a", "stop following");
+  stop.addEventListener("click", stopFollow);
+  box.replaceChildren(document.createTextNode("Following "), refLink(S.follow.kind, S.follow.id), document.createTextNode(" - "), stop);
+  resolveNames(box);
+}
+
 function renderFeed() {
+  renderFollowBanner();
   const prefix = $("filter").value.trim();
   const onlySel = $("only-selected").checked;
   const hideCal = $("hide-calendar").checked;
   const out = document.createDocumentFragment();
   let shown = 0;
-  for (let i = S.feed.length - 1; i >= 0 && shown < FEED_SHOW; i--) {
-    const e = S.feed[i];
+  const source = S.follow ? S.followEvents : S.feed;
+  for (let i = source.length - 1; i >= 0 && shown < FEED_SHOW; i--) {
+    const e = source[i];
     if (prefix && !e.type.startsWith(prefix)) continue;
-    if (hideCal && e.type.startsWith("calendar.")) continue;
-    if (onlySel && !(e.place && e.place.kind === "province" && e.place.id === S.selected)) continue;
+    if (hideCal && BOOKKEEPING.some((p) => e.type.startsWith(p))) continue;
+    if (onlySel && !S.follow && !(e.place && e.place.kind === "province" && e.place.id === S.selected)) continue;
     out.append(eventLine(e));
     shown++;
   }
   $("feed").replaceChildren(out);
-  $("feed-count").textContent = "(" + S.lastEventId + " total, showing " + shown + ")";
+  $("feed-count").textContent = S.follow ? "(" + shown + " of this " + S.follow.kind + ")" : "(" + S.lastEventId + " total, showing " + shown + ")";
+  if (!S.follow) resolveNames($("feed"));
 }
 
 async function loadProvince(id) {
   const d = await api("/api/provinces/" + id);
-  const box = $("province");
-  box.className = "";
   const info = d.info;
   const owner = d.owner;
   let ownerNode = "unowned";
   if (owner) {
     ownerNode = el("span");
-    const sw = el("span", null, "swatch");
-    sw.style.background = css(realmRgb(owner.id));
-    ownerNode.append(sw, document.createTextNode(" " + owner.name + " (" + owner.tier + ")"));
+    ownerNode.append(swatch(realmRgb(owner.id)), document.createTextNode(" " + owner.name + " (" + owner.tier + ")"));
   }
   const neighbours = el("span");
   info.neighbours.forEach((n, i) => {
     const a = el("a", provinceName(n));
-    a.addEventListener("click", () => selectProvince(n));
+    a.href = "#/province/" + n;
     if (i) neighbours.append(document.createTextNode(", "));
     neighbours.append(a);
   });
@@ -316,10 +377,13 @@ async function loadProvince(id) {
     recent.append(li);
   }
   if (!d.recent_events.length) recent.append(el("li", "no events yet", "muted"));
-  box.replaceChildren(
+  const extras = await provinceExtras(id);
+  if (S.selected !== id) return; // the user moved on while this loaded
+  setPanel("Province", [
     el("div", info.name + "  (#" + info.id + ")", "date"),
     kvTable([
       ["owner", ownerNode],
+      ...extras,
       ["development", d.state ? d.state.development : null],
       ["terrain", info.terrain],
       ["culture", info.culture],
@@ -331,7 +395,7 @@ async function loadProvince(id) {
     ]),
     el("div", "Recent events", "muted"),
     recent,
-  );
+  ]);
 }
 
 async function showEvent(id) {
@@ -342,7 +406,11 @@ async function showEvent(id) {
     ids.forEach((x, i) => { if (i) span.append(document.createTextNode(", ")); span.append(eventLink(x)); });
     return span;
   };
-  const actors = (e.actors || []).map((a) => a.role + ": " + refText(a)).join("; ");
+  const actors = el("span");
+  (e.actors || []).forEach((a, i) => {
+    if (i) actors.append(document.createTextNode("; "));
+    actors.append(document.createTextNode(a.role + ": "), refLink(a.kind, a.id));
+  });
   $("event").replaceChildren(
     el("div", e.text || e.type, "date"),
     kvTable([
@@ -350,8 +418,8 @@ async function showEvent(id) {
       ["date", dateText(e.date) + " (turn " + e.turn + ")"],
       ["type", e.type],
       ["system", e.system],
-      ["place", refText(e.place)],
-      ["actors", actors || "-"],
+      ["place", e.place ? refLink(e.place.kind, e.place.id) : "-"],
+      ["actors", actors.childNodes.length ? actors : "-"],
       ["visibility", e.visibility],
       ["caused by", links(e.caused_by)],
       ["led to", links(e.effects)],
@@ -359,9 +427,15 @@ async function showEvent(id) {
     el("pre", JSON.stringify(e.details, null, 2)),
   );
   $("event-detail").hidden = false;
+  resolveNames($("event"));
 }
 
-function selectProvince(id) {
+// A click on the map only changes the hash; renderRoute() (people.js) calls this with fromRoute.
+function selectProvince(id, fromRoute) {
+  if (!fromRoute) {
+    if (id === null) { S.selected = null; renderMap(); renderFeed(); return; }
+    if (location.hash !== "#/province/" + id) { location.hash = "#/province/" + id; return; }
+  }
   S.selected = id;
   renderMap();
   renderFeed();
@@ -423,6 +497,15 @@ async function poll() {
   }
 }
 
+// Setting words come from the world's vocabulary, never from this file.
+function applyVocabulary() {
+  const v = S.vocab;
+  const label = (id, text) => { const n = $(id); if (n) n.textContent = text; };
+  label("lbl-owner", v.crown || "Crown");
+  label("lbl-march", v.march || "March");
+  label("lbl-house", v.house || "House");
+}
+
 function wire() {
   $("btn-play").addEventListener("click", () => {
     const moving = S.status && (S.status.state === "running" || S.status.state === "fast_forward");
@@ -446,7 +529,11 @@ function wire() {
     command("speed", { turns_per_second: v === "max" ? null : Number(v) });
   });
   for (const r of document.querySelectorAll("input[name=mode]")) {
-    r.addEventListener("change", (e) => { S.mode = e.target.value; renderMap(); });
+    r.addEventListener("change", async (e) => {
+      S.mode = e.target.value;
+      try { if (S.mode === "house") await loadHolderHouses(); } catch (err) { showError(err); }
+      renderMap();
+    });
   }
   $("filter").addEventListener("input", renderFeed);
   $("only-selected").addEventListener("change", renderFeed);
@@ -459,7 +546,9 @@ function wire() {
     const pid = cellAt(e);
     if (pid === null) { $("hover").textContent = ""; return; }
     const owner = S.owner && S.owner[pid] >= 0 ? S.realms.get(S.owner[pid]) : null;
-    $("hover").textContent = provinceName(pid) + (owner ? " - " + owner.name : "");
+    const ps = S.provState.get(pid);
+    const extra = ps && S.mode === "population" ? " - pop " + ps.population : ps && S.mode === "unrest" ? " - unrest " + ps.unrest.toFixed(2) : "";
+    $("hover").textContent = provinceName(pid) + (owner ? " - " + owner.name : "") + extra;
   });
   window.addEventListener("resize", () => { const old = S.scale; fitScale(); if (S.scale !== old) renderMap(); });
   document.addEventListener("keydown", (e) => {
@@ -470,11 +559,16 @@ function wire() {
 async function main() {
   wire();
   try {
+    const info = await api("/api/info");
+    S.vocab = info.vocabulary || {};
+    S.firstYear = info.first_year;
+    applyVocabulary();
     await loadMap();
     S.status = await api("/api/status");
     renderStatus();
     await loadState();
     await pullEvents();
+    await renderRoute();
   } catch (err) {
     showError(err);
   }

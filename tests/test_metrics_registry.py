@@ -16,6 +16,18 @@ def test_names_unique_and_snake_case() -> None:
         assert re.fullmatch(r"[a-z][a-z0-9_]*", n), n
 
 
+STEP2_ACTIVE = {
+    "houses_founded_per_century",
+    "houses_extinct_per_century",
+    "reign_length_mean",
+    "reign_length_short_share",
+    "houses_churn",
+    "titles_without_holder",
+    "orphaned_vassals",
+    "houses_alive",
+    "realm_count",
+    "characters_alive",
+}
 STEP1_ACTIVE = {
     "determinism_replay_match",
     "turns_per_second",
@@ -24,15 +36,20 @@ STEP1_ACTIVE = {
     "events_per_year",
 }
 #: Informational metrics: measured, but with no band.
-NO_BAND = {"events_per_year"}
+NO_BAND = {
+    "events_per_year",
+    "houses_alive",
+    "realm_count",
+    "characters_alive",
+}
 #: Step 1 decisions: measured but not gating until a later step.
-NOT_YET_GATES = {"turns_per_second", "event_type_max_share", "events_per_year"}
+NOT_YET_GATES = {"event_type_max_share", "events_per_year"}
 
 
 def test_entries_are_well_formed_definitions() -> None:
     for m in registry.METRICS:
         assert isinstance(m, Metric)
-        expected = "active" if m.name in STEP1_ACTIVE else "pending"
+        expected = "active" if m.name in STEP1_ACTIVE | STEP2_ACTIVE else "pending"
         assert m.status == expected, f"{m.name}: active from its step on, pending before"
         assert m.band_confirmed is False, f"{m.name}: bands are proposals until Jay confirms"
         assert m.value is None and m.per_seed == [] and m.verdict == "no_value"

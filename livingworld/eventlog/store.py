@@ -201,6 +201,7 @@ class EventStore:
         type_prefix: str | None = None,
         place: EntityRef | None = None,
         actor: EntityRef | None = None,
+        exclude_types: Sequence[str] | None = None,
     ) -> EventPage:
         """Events with id > after_id, ascending. ``next_after_id`` is set while more remain."""
         limit = max(1, min(int(limit), MAX_PAGE))
@@ -209,6 +210,9 @@ class EventStore:
         if types:
             where.append(f"type IN ({','.join('?' * len(types))})")
             args.extend(types)
+        if exclude_types:
+            where.append(f"type NOT IN ({','.join('?' * len(exclude_types))})")
+            args.extend(exclude_types)
         if type_prefix:
             where.append("substr(type, 1, ?) = ?")
             args.extend([len(type_prefix), type_prefix])
@@ -227,15 +231,37 @@ class EventStore:
         next_after = records[-1].id if (more and records) else None
         return EventPage(world_id=self.world_id, events=records, next_after_id=next_after)
 
-    def latest(self, limit: int = 50, *, place: EntityRef | None = None) -> list[EventRecord]:
-        """The newest ``limit`` events (optionally at a place), newest first."""
-        if place is None:
-            sql, args = f"SELECT {_COLS} FROM events ORDER BY id DESC LIMIT ?", [limit]
-        else:
-            sql = (f"SELECT {_COLS} FROM events WHERE place_kind = ? AND place_id = ? "
-                   "ORDER BY id DESC LIMIT ?")  # fmt: skip
-            args = [place.kind, place.id, limit]
-        records = self._build(self._conn.execute(sql, args).fetchall())
+    def latest(
+        self,
+        limit: int = 50,
+        *,
+        place: EntityRef | None = None,
+        actor: EntityRef | None = None,
+        type_prefix: str | None = None,
+        exclude_types: Sequence[str] | None = None,
+    ) -> list[EventRecord]:
+        """The newest ``limit`` events, newest first, optionally only those at ``place`` or
+        involving ``actor``, of a type prefix, or not of ``exclude_types``."""
+        limit = max(1, min(int(limit), MAX_PAGE))
+        where: list[str] = []
+        args: list[object] = []
+        if place is not None:
+            where.append("place_kind = ? AND place_id = ?")
+            args.extend([place.kind, place.id])
+        if actor is not None:
+            where.append(
+                "id IN (SELECT event_id FROM event_actors WHERE kind = ? AND entity_id = ?)"
+            )
+            args.extend([actor.kind, actor.id])
+        if type_prefix:
+            where.append("substr(type, 1, ?) = ?")
+            args.extend([len(type_prefix), type_prefix])
+        if exclude_types:
+            where.append(f"type NOT IN ({','.join('?' * len(exclude_types))})")
+            args.extend(exclude_types)
+        clause = f" WHERE {' AND '.join(where)}" if where else ""
+        sql = f"SELECT {_COLS} FROM events{clause} ORDER BY id DESC LIMIT ?"
+        records = self._build(self._conn.execute(sql, [*args, limit]).fetchall())
         return sorted(records, key=lambda r: -r.id)
 
     def causes(self, event_id: int) -> list[EventRecord]:

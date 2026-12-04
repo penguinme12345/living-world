@@ -1,4 +1,4 @@
-# Engine loop (Step 1)
+# Engine loop (Steps 1 and 2)
 
 How a world is made, how a turn runs, what the event log holds and what "deterministic" means
 here. Code: `livingworld/engine/`, `livingworld/eventlog/`, `livingworld/api/`.
@@ -37,6 +37,16 @@ turn index `t = world.turn`, whose events carry `turn=t` and `date=GameDate.from
 | 1 | `calendar` | `calendar.year_began`, `calendar.season_began` | month 1; months 3, 6, 9, 12 |
 | 2 | `harvest` | `province.harvest` | month 9, notable outcomes only |
 | 3 | `development` | `province.development_changed` | reacting to this turn's harvests, then slow drift |
+| 4 | `crowd` | `crowd.year_tallied`, `province.unrest_rose` | month 9, after the harvest: the annual population tally |
+| 5 | `health` | `character.fell_ill`, `character.recovered`, `character.died`, `house.extinct` | monthly illness, old age and mishap rolls |
+| 6 | `family` | `character.born`, `character.died` (childbirth), `house.extinct` | monthly birth rolls for married women |
+| 7 | `succession` | `title.passed`, `regency.*`, `claim.gained`, `opinion.formed`, `house.founded` | resolves every title whose holder died this turn |
+| 8 | `court` | `character.married`, `character.appeared`, `house.raised`, `character.left_court`, `title.passed` | matchmaking, lowborn spouses, grants, and leaving court |
+
+Genesis (`world.created`, `realm.founded`) is followed by `title.created` for every hold, march
+and Crown, then houses and characters (`house.founded`, `character.appeared`,
+`character.married`) and a genesis `title.passed` per title. The full Step 2 catalogue (actors,
+details, summary params, key variants) is `docs/event-types.md`.
 
 Pause and speed belong to viewers; the engine offers `step(n)` and `run_until(turn=, year=,
 stop=, max_turns=)`.
@@ -50,7 +60,10 @@ dynamic state), takes the next contiguous id and buffers the record. The buffer 
 SQLite every `commit_every` turns (1 by default, 12 in the CLI and harness) and on save/close.
 A failing reducer raises before an id is used.
 
-Dynamic state in Step 1: province `owner` and `development`, and the realm list. Static data is
+Dynamic state: province `owner`, `development`, `population`, `unrest`; the realm list; and the
+people state (`world.people`): characters, houses and titles, each an append-only list indexed
+by id. Derived indexes (`living`, `ill`, `wards`, `House.members`, `Character.titles`) are
+rebuilt on load and never hashed; code iterates them through `sorted()`. Static data is
 read-only: a province's facts live in a frozen `ProvinceStatic` (`Province` exposes them as
 read-only properties) and the grid arrays are non-writeable. Reducers validate the whole record
 before mutating anything, so a rejected event leaves no partial state.
@@ -78,6 +91,24 @@ probability 0.5, poor -1 at 0.5, failed -1 at 0.9; then each province drifts one
 `text` is never stored: the api renders it at read time from `contracts/summaries.py` with the
 current province and realm names. `EventStore.append` rejects a record whose `text` is set.
 
+## People, species and demography (Step 2)
+
+* **Species** (`engine/data/species.json`): lifespan, maturity age, fertility, habitat, magic
+  affinity, interbreeding group. Defaults: human (70, 16, group `folk`), elder (200, 30, `folk`),
+  hillfolk (90, 18, `stonekin`). `WorldConfig.species_mix` weights genesis people (humans only by
+  default). Two characters may marry only inside one group; a child takes one parent's species.
+* **Demography** (`engine/data/demography.json`): rates are written for lifespan 70 and scaled
+  by `lifespan / 70` per species (Gompertz-style old-age mortality, monthly birth chance, illness
+  onset and fatality). Illness outcome (`ends_turn`, `fatal`) is rolled when it starts and carried
+  in the event, so replay needs no RNG. The tuning target is a mean reign of 12-30 years (D-23).
+* **Succession** follows the culture law (`WorldConfig.culture_laws`): `eldest` or `partition`.
+  Heir search: child lines, sibling lines, house members, then blood kin to depth 6. A minor heir
+  takes the title under a regent chosen by the mind. With no heir a household man is raised.
+* **Living** means alive and in court. Characters leave court at a fixed age and are no longer
+  simulated (this bounds the population); their history stays in the log.
+* Scripted choices (spouse, grantee, regent) live in `minds/scripted.py` and read the world only
+  through `engine/knowledge.py`; `TruthKnowledge` returns the truth in Step 2.
+
 ## Randomness (D-04)
 
 `rng_for(seed, name, turn)` = `Generator(PCG64(SeedSequence(entropy=seed,
@@ -92,7 +123,8 @@ numpy's global RNG and wall-clock calls in `engine`, `minds` and `api`.
 ```
 <world_dir>/
   world.json     the checkpoint: schema livingworld.world_save v1, config, map_hash, turn,
-                 next_event_id, state_hash and the dynamic state ("state")
+                 next_event_id, state_hash and the dynamic state ("state": provinces, realms,
+                 and "people": characters, houses, titles as positional lists)
   map.npz        grid arrays (no pickle; written once at creation)
   static.json    province facts, borders, cultures, initial development (written once)
   events.sqlite  the event log (WAL): tables meta, events, event_actors, event_causes

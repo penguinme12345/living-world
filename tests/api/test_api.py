@@ -48,7 +48,10 @@ def test_return_types(live: LiveSession) -> None:
 def test_info_and_state_track_the_live_world(live: LiveSession) -> None:
     i0 = live.info()
     assert i0.turn == 0 and i0.date == GameDate(year=1, month=1)
-    assert i0.realm_count == SMALL["realm_count"] and i0.last_event_id == 1 + i0.realm_count
+    assert (
+        i0.realm_count == SMALL["realm_count"]
+        and i0.last_event_id == live.last_event_id() > 1 + i0.realm_count
+    )
     page = live.step(13)
     i1 = live.info()
     assert live.turn == i1.turn == 13 and i1.date == GameDate(year=2, month=2)

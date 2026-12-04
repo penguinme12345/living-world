@@ -1,0 +1,81 @@
+{
+  "age": 33,
+  "alive": true,
+  "aptitudes": {
+    "ledger": 7,
+    "lore": 11,
+    "shadow": 3,
+    "steel": 12,
+    "voice": 9
+  },
+  "birth_date": {
+    "month": 9,
+    "year": -33
+  },
+  "birth_turn": -400,
+  "children": [],
+  "claims": [],
+  "culture": "river",
+  "death_cause": null,
+  "death_date": null,
+  "death_turn": null,
+  "epithet": null,
+  "essence": 10.0,
+  "evolution_stage": 0,
+  "father": 0,
+  "fertility": 0.8,
+  "former_spouses": [],
+  "health": 82,
+  "house": 0,
+  "id": 2,
+  "illness": null,
+  "in_court": true,
+  "liege": null,
+  "mother": 1,
+  "name": "Corin",
+  "names": {
+    "character:0": "Aldric Vell",
+    "character:1": "Bera",
+    "character:2": "Corin Vell",
+    "house:0": "House Vell",
+    "title:2": "Crown of Vell"
+  },
+  "opinions": [
+    {
+      "event_id": 3,
+      "half_life_years": 10.0,
+      "reason": "passed_over",
+      "reason_text": "passed over",
+      "since_turn": 3,
+      "toward": 0,
+      "value": -30
+    }
+  ],
+  "origin": "born",
+  "primary_title": 2,
+  "regent": null,
+  "schema": "livingworld.character_view",
+  "schema_version": 1,
+  "sex": "male",
+  "skills": [
+    {
+      "acquired_turn": 0,
+      "cause_event": null,
+      "id": "example_skill",
+      "name": "Example skill",
+      "theme": "example",
+      "tier": 1
+    }
+  ],
+  "species": "human",
+  "spouse": null,
+  "supernatural_traits": [],
+  "titles": [
+    2
+  ],
+  "traits": [
+    "steadfast",
+    "warm"
+  ],
+  "wards": []
+}

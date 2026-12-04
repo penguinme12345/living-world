@@ -13,7 +13,16 @@ from tests.worlds import small_config
 
 
 def test_system_order_is_fixed() -> None:
-    assert [s.NAME for s in ORDER] == ["calendar", "harvest", "development"]
+    assert [s.NAME for s in ORDER] == [
+        "calendar",
+        "harvest",
+        "development",
+        "crowd",
+        "health",
+        "family",
+        "succession",
+        "court",
+    ]
 
 
 def test_genesis_founds_ruler_less_crowns() -> None:

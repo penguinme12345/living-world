@@ -4,10 +4,13 @@
 centuries of houses live, scheme, remember and misremember. Every character has their own
 version of history, and you can see both what really happened and what people believe.
 
-Status: **Step 1 (world skeleton)**. Worldgen (240x160 grid, about 200 named provinces, rivers,
-three culture groups), a dozen ruler-less Crowns founded at genesis, a monthly loop with calendar,
-harvest and development systems, an event-sourced SQLite log, save/load, a read/run api for
-viewers, a headless CLI and the quality harness. See `docs/engine-loop.md`.
+Status: **Step 2 (people and houses)**. On top of the Step 1 world (worldgen, Crowns, a monthly
+loop, an event-sourced SQLite log, save/load, the api and the quality harness) every Crown,
+march and hold now has a titled ruler, and characters are born, marry, fall ill, die and
+inherit under per-culture laws (eldest or partition), with regencies for minors, claims, opinions
+and houses that split and go extinct. Characters carry a species (human, elder, hillfolk
+placeholders; data in `engine/data/species.json`) that sets lifespan, maturity, fertility and who
+may marry. See `docs/engine-loop.md` and `docs/event-types.md`.
 
 ## Layout
 
@@ -31,6 +34,7 @@ Default deny: every module under `livingworld/` except `livingworld/viewers/` is
 |---|---|---|
 | everything except viewers (including `livingworld/__init__.py`, `__main__` and new modules) | anything but viewers | graphics / GUI / web-server libraries, stdlib servers (`http.server`, `socketserver`, `wsgiref`), `livingworld.viewers` |
 | engine, eventlog, metrics, minds, contracts (extra) | | `livingworld.api` (the api sits on top) |
+| minds (extra) | `livingworld.engine.knowledge` | `livingworld.engine.state`, `livingworld.engine.people*` (minds see the world only through the Knowledge accessor) |
 | engine, minds and api (extra) | | stdlib `random`/`secrets`; `time.time`, `datetime.now` and other wall-clock or entropy calls; `from time/random/numpy.random import *`; numpy's global RNG (only `default_rng(seed)`, `Generator`, `SeedSequence` and bit generators are allowed) |
 | api | engine, eventlog, contracts | (as above: no servers, no threads needed, no clock) |
 | contracts | contracts only | anything outside the standard library |
@@ -64,6 +68,7 @@ uv run python -m livingworld new --seed 7 --dir worlds/w7
 uv run python -m livingworld run worlds/w7 --years 100     # or: run --seed 7 --dir DIR --years N
 uv run python -m livingworld info worlds/w7 [--json]
 uv run python -m livingworld events worlds/w7 --type realm. --limit 20
+uv run python -m livingworld chronicle worlds/w7 --house 3 [--from-year 40]   # one house's history
 ```
 
 LLM benchmark spike (needs [Ollama](https://ollama.com) running with the models pulled):

@@ -1,0 +1,139 @@
+{
+  "$defs": {},
+  "$id": "urn:livingworld:schema:house_view:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "One house: founder, parent house, seat, head, offshoots and titles held. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "extinct_turn": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "founded_turn": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "founder": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "founding_event": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "head": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "living_members": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "name": {
+      "type": "string"
+    },
+    "names": {
+      "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+      "type": "object"
+    },
+    "offshoots": {
+      "items": {
+        "maximum": 9007199254740991,
+        "minimum": -9007199254740991,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "origin": {
+      "type": "string"
+    },
+    "parent_house": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema": {
+      "const": "livingworld.house_view",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "seat": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "titles": {
+      "items": {
+        "maximum": 9007199254740991,
+        "minimum": -9007199254740991,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "total_members": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "extinct_turn",
+    "founded_turn",
+    "founder",
+    "founding_event",
+    "head",
+    "id",
+    "living_members",
+    "name",
+    "origin",
+    "parent_house",
+    "seat",
+    "total_members"
+  ],
+  "title": "Living World house view",
+  "type": "object"
+}

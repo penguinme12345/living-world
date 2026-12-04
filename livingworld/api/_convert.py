@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from livingworld import __version__
+from livingworld.api.people import PeopleReads, entity_name
 from livingworld.contracts import (
     Border,
     EntityRef,
@@ -27,6 +28,12 @@ from livingworld.engine.worldgen import GENERATOR_VERSION, TERRAIN_LEGEND
 from livingworld.eventlog import EventStore
 
 
+def independent_rulers(world: World) -> int:
+    ps = world.people
+    rulers = {t.holder for t in ps.titles if t.tier == 2 and t.holder is not None}
+    return len(rulers) if rulers else len(world.realms)
+
+
 def world_info(world: World, last_event_id: int) -> WorldInfo:
     cfg = world.config
     return WorldInfo(
@@ -42,7 +49,9 @@ def world_info(world: World, last_event_id: int) -> WorldInfo:
         date=GameDate.from_turn(world.turn, first_year=cfg.first_year),
         last_event_id=last_event_id,
         province_count=len(world.provinces),
-        realm_count=len(world.realms),
+        realm_count=independent_rulers(world),
+        character_count=len(world.people.living),
+        house_count=sum(1 for h in world.people.houses if h.members),
         vocabulary=dict(cfg.vocabulary),
     )
 
@@ -86,34 +95,73 @@ def map_snapshot(world: World) -> MapSnapshot:
 
 
 def state_snapshot(world: World, last_event_id: int) -> StateSnapshot:
+    ps = world.people
     counts = [0] * len(world.realms)
     for p in world.provinces:
         if p.owner is not None:
             counts[p.owner] += 1
+    reads = _TitleReads(world)
+    provinces = []
+    for p in world.provinces:
+        holder = march = crown = None
+        if p.id < len(ps.titles):
+            holder = ps.titles[p.id].holder
+            cur = ps.titles[p.id]
+            for _ in range(8):
+                if cur.tier == 1 and march is None:
+                    march = cur.id
+                if cur.tier == 2:
+                    crown = cur.id
+                if cur.liege is None:
+                    break
+                cur = ps.titles[cur.liege]
+        provinces.append(
+            ProvinceState(
+                id=p.id,
+                owner=p.owner,
+                development=p.development,
+                holder=holder,
+                march=march,
+                crown=crown,
+                population=p.population,
+                unrest=p.unrest,
+            )
+        )
+    realms = []
+    for r in world.realms:
+        t = ps.titles[r.title] if r.title is not None and r.title < len(ps.titles) else None
+        ruler = None if t is None else t.holder
+        realms.append(
+            RealmView(
+                id=r.id, name=r.name, tier=r.tier, capital=r.capital,
+                province_count=counts[r.id], founded_turn=r.founded_turn, title=r.title,
+                ruler=ruler,
+                house=None if ruler is None else ps.characters[ruler].house,
+                law=None if t is None else t.law,
+            )
+        )  # fmt: skip
     return StateSnapshot(
         world_id=world.config.world_id,
         turn=world.turn,
         date=GameDate.from_turn(world.turn, first_year=world.config.first_year),
         last_event_id=last_event_id,
-        provinces=[
-            ProvinceState(id=p.id, owner=p.owner, development=p.development)
-            for p in world.provinces
-        ],
-        realms=[
-            RealmView(
-                id=r.id,
-                name=r.name,
-                tier=r.tier,
-                capital=r.capital,
-                province_count=counts[r.id],
-                founded_turn=r.founded_turn,
-            )
-            for r in world.realms
-        ],
+        provinces=provinces,
+        realms=realms,
+        titles=[v for t in ps.titles if (v := reads.title(t.id)) is not None],
     )
 
 
-class EventReads:
+class _TitleReads(PeopleReads):
+    """Title views for a state snapshot (no event store needed)."""
+
+    def __init__(self, world: World) -> None:
+        self._w = world
+
+    def _world_for_names(self) -> World:
+        return self._w
+
+
+class EventReads(PeopleReads):
     """Event queries shared by WorldReader and LiveSession; every record gets read-time text."""
 
     _store: EventStore
@@ -122,15 +170,12 @@ class EventReads:
         raise NotImplementedError
 
     def _name(self, kind: str, id_: int) -> str | None:
-        world = self._world_for_names()
-        if kind == "province" and 0 <= id_ < len(world.provinces):
-            return world.provinces[id_].name
-        if kind == "realm" and 0 <= id_ < len(world.realms):
-            return world.realms[id_].name
-        return None
+        return entity_name(self._world_for_names(), kind, id_)
 
     def _text(self, record: EventRecord) -> EventRecord:
-        return record.with_text(render_summary(record, self._name))
+        return record.with_text(
+            render_summary(record, self._name, self._world_for_names().config.vocabulary)
+        )
 
     def _page(self, page: EventPage) -> EventPage:
         return EventPage(
@@ -157,9 +202,25 @@ class EventReads:
             )
         )
 
-    def recent(self, limit: int = 50, *, place: EntityRef | None = None) -> list[EventRecord]:
-        """The newest ``limit`` events (optionally only at ``place``), newest first."""
-        return [self._text(r) for r in self._store.latest(limit, place=place)]
+    def recent(
+        self,
+        limit: int = 50,
+        *,
+        place: EntityRef | None = None,
+        actor: EntityRef | None = None,
+        type_prefix: str | None = None,
+        exclude_types: Sequence[str] | None = None,
+    ) -> list[EventRecord]:
+        """The newest ``limit`` events, newest first (the viewer's follow feed). Optionally only
+        those at ``place`` or involving ``actor`` (for example a house), of a type prefix, or
+        not of ``exclude_types``."""
+        return [
+            self._text(r)
+            for r in self._store.latest(
+                limit, place=place, actor=actor, type_prefix=type_prefix,
+                exclude_types=exclude_types,
+            )
+        ]  # fmt: skip
 
     def event(self, event_id: int) -> EventRecord | None:
         r = self._store.get(event_id)

@@ -1,0 +1,174 @@
+{
+  "$defs": {
+    "CharacterBrief": {
+      "additionalProperties": true,
+      "description": "A family-tree node: enough to draw and label a person.",
+      "properties": {
+        "birth_turn": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "death_turn": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "father": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "house": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "in_court": {
+          "type": "boolean"
+        },
+        "mother": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "primary_title": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sex": {
+          "type": "string"
+        },
+        "species": {
+          "type": "string"
+        },
+        "spouse": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "birth_turn",
+        "death_turn",
+        "father",
+        "house",
+        "id",
+        "mother",
+        "name",
+        "primary_title",
+        "sex",
+        "spouse"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:family_tree:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Characters around a focus, with their parent and spouse links; the viewer lays it out. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "focus": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "house": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "members": {
+      "items": {
+        "$ref": "#/$defs/CharacterBrief"
+      },
+      "type": "array"
+    },
+    "names": {
+      "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+      "type": "object"
+    },
+    "schema": {
+      "const": "livingworld.family_tree",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "focus",
+    "house",
+    "truncated",
+    "world_id"
+  ],
+  "title": "Living World family tree",
+  "type": "object"
+}

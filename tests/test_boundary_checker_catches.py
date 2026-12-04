@@ -104,6 +104,10 @@ BAD = [
     # the api is deterministic too (no wall clock)
     ("api/a.py", "import time\nt = time.time()\n", "nondeterminism", 2),
     ("api/a.py", "from datetime import datetime\nnow = datetime.now()\n", "nondeterminism", 2),
+    # minds read the world only through the Knowledge accessor
+    ("minds/a.py", "from livingworld.engine.state import World\n", "minds-internal-import", 1),
+    ("minds/a.py", "from livingworld.engine import people\n", "minds-internal-import", 1),
+    ("minds/a.py", "import livingworld.engine.people.state\n", "minds-internal-import", 1),
     # broken files are never skipped silently
     ("engine/a.py", "def broken(:\n", "syntax-error", 1),
 ]  # fmt: skip
@@ -147,6 +151,7 @@ GOOD = [
     ("api/a.py", "from livingworld.engine import Simulation\nfrom livingworld.eventlog import x\n"
                  "import http.client\nimport os\nst = os.stat('f')\n"),
     ("__main__.py", "from livingworld.api import WorldReader\nimport time\nt = time.time()\n"),
+    ("minds/a.py", "from livingworld.engine.knowledge import Knowledge\n"),
     ("engine/a.py", "import http\nfrom http import HTTPStatus\n"),
 ]  # fmt: skip
 

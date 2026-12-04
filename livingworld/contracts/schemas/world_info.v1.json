@@ -27,6 +27,11 @@
   "additionalProperties": true,
   "description": "Identity and progress of one world. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
   "properties": {
+    "character_count": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
     "config_hash": {
       "type": "string"
     },
@@ -42,6 +47,11 @@
       "type": "integer"
     },
     "generator_version": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "house_count": {
       "maximum": 9007199254740991,
       "minimum": -9007199254740991,
       "type": "integer"

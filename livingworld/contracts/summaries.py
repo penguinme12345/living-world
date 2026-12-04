@@ -5,15 +5,23 @@ frontend (``schemas/summary_templates.json``, written by ``tools/export_schemas.
 
 How a line is rendered (:func:`render_summary`):
 
-1. Pick the template for ``summary.key``, else for ``type``. Unknown keys get a generic line
+1. Pick a template, first match wins: ``summary.key`` and its shorter dotted prefixes down to
+   (not including) the event type (``title.passed.inheritance`` for a ``title.passed`` event), then
+   ``<type>.<variant>`` where the variant is the value of the detail (or summary param) named in
+   ``VARIANT_FIELDS[type]`` (e.g. ``reason``), then ``type``. Unknown keys get a generic line
    built from the type ("Dragon awaken at Vell"), so new event types never break a viewer.
 2. Build the placeholder values, later steps overriding earlier ones:
-   ``details`` -> ``summary.params`` -> each actor under its ``role`` and its ``kind`` ->
-   ``place``. Entity references (actors, place, ``{"kind", "id"}`` objects in params/details)
-   become names via the ``names`` callback, a ``"name"`` key in the ref, or ``"<kind> #<id>"``.
-3. Values with an entry in :data:`VALUE_TEXT` are replaced by their display text
-   (``"failed"`` -> ``"a failed"``); unknown values stay as they are.
-4. Missing placeholders render as ``?``. Rendering never raises.
+   ``details`` -> ``summary.params`` -> each actor under its ``role`` -> ``place``. An actor's
+   ``kind`` also fills a placeholder of that name when nothing else did. Entity references
+   (actors, place, ``{"kind", "id"}`` objects in params/details, and plain integer ids listed
+   in ``REF_FIELDS[type]``) become names via the ``names`` callback, a ``"name"`` key in the
+   ref, or ``"<kind> #<id>"``.
+3. Values with an entry in ``VALUE_TEXT`` are replaced by their display text; a table under
+   ``"<type>:<placeholder>"`` wins over one under ``"<placeholder>"``. Unknown values stay as
+   they are.
+4. World vocabulary is available as ``{v_<key>}`` (``{v_crown}`` -> "Crown"), from the world's
+   vocabulary when the caller passes it, else ``DEFAULT_VOCABULARY``.
+5. Missing placeholders render as ``?``. Rendering never raises.
 """
 
 from __future__ import annotations
@@ -37,6 +45,96 @@ SUMMARY_TEMPLATES: Final[dict[str, str]] = {
     "province.development_changed": (
         "Development in {place} went from {from} to {to} after {reason}."
     ),
+    # ---- Step 2: people, houses, titles, crowd (docs/event-types.md) ----
+    # Placeholders are the catalogue's actor roles; setting words come from {v_*}.
+    "character.appeared": "{character}, aged {age}, {origin}.",
+    "character.born": "{child} was born to {mother} and {father}.",
+    "character.married": "{character} married {spouse}.",
+    "character.fell_ill": "{character} fell ill with {illness}.",
+    "character.recovered": "{character} recovered from {illness}.",
+    "character.died": "{character} died {cause}, aged {age}.",
+    "character.left_court": "{character} left court at {age} to make a life elsewhere.",
+    "house.founded": "{founder} founded {house}.",
+    "house.founded.offshoot": "{founder} founded {house}, {v_offshoot} of {parent_house}.",
+    "house.line_moved": "{character} brought {count} of the line of {previous_house} into {house}.",
+    "house.raised": "{founder}, raised from the household, founded {house}.",
+    "house.extinct": "{house} ended with the death of {last_member}.",
+    "house.extinct.left_court": "{house} ended when {last_member} left court.",
+    "house.extinct.line_moved": "{house} ended when its line passed into {into_house}.",
+    "title.created": "{title} was formed.",
+    "title.passed": "{heir} took {title}.",
+    "title.passed.genesis": "{heir} held {title} from the founding.",
+    "title.passed.inheritance": "{heir} inherited {title} from {previous}.",
+    "title.passed.partition": "{heir} received {title} when the lands of {previous} were divided.",
+    "title.passed.escheat": "{title} returned to {heir} when the line of {previous} failed.",
+    "title.passed.grant": "{heir} was granted {title} by {granter}.",
+    "title.passed.vassal_elevated": "{heir}, the strongest vassal, took {title}.",
+    "title.liege_changed": "{holder} now holds {title} under {liege}.",
+    "regency.began": "{regent} became regent for {ward}, aged {age}.",
+    "regency.ended": "The regency of {regent} for {ward} ended {reason}.",
+    "claim.gained": "{claimant} gained a claim on {title} {reason}.",
+    "opinion.formed": "{character} formed an opinion of {target}: {reason}.",
+    "opinion.formed.passed_over": "{character} resents {target}, preferred in the succession.",
+    "opinion.formed.granted": "{character} is grateful to {target} for a grant of land.",
+    "opinion.formed.dispossessed": "{character} resents {target} for being dispossessed.",
+    "crowd.year_tallied": "Year {year} was tallied: {population} people across the land.",
+    "province.unrest_rose": "Unrest in {place} grew past {level}.",
+}
+
+#: Detail whose value selects a ``<type>.<variant>`` template when ``summary.key`` has none.
+VARIANT_FIELDS: Final[dict[str, str]] = {
+    "title.passed": "reason",
+    "opinion.formed": "reason",
+    "house.founded": "origin",
+}
+
+#: Plain integer ids in details/params that name an entity, per event type: field -> kind.
+#: (Actors normally supply these names; this covers ids that only appear in details.)
+REF_FIELDS: Final[dict[str, dict[str, str]]] = {
+    "character.appeared": {"character": "character", "house": "house"},
+    "character.born": {
+        "character": "character",
+        "mother": "character",
+        "father": "character",
+        "house": "house",
+    },
+    "character.married": {"character": "character", "spouse": "character"},
+    "character.fell_ill": {"character": "character"},
+    "character.recovered": {"character": "character"},
+    "character.died": {"character": "character"},
+    "character.left_court": {"character": "character"},
+    "house.founded": {
+        "house": "house",
+        "founder": "character",
+        "parent_house": "house",
+        "seat": "province",
+    },
+    "house.raised": {
+        "house": "house",
+        "founder": "character",
+        "seat": "province",
+        "title": "title",
+        "granter": "character",
+    },
+    "house.extinct": {"house": "house", "last_member": "character", "into": "house"},
+    "title.created": {"title": "title", "de_jure_liege": "title"},
+    "title.passed": {"title": "title", "from": "character", "to": "character"},
+    "title.liege_changed": {"title": "title", "liege": "title", "previous": "title"},
+    "regency.began": {"ward": "character", "regent": "character"},
+    "regency.ended": {"ward": "character", "regent": "character"},
+    "claim.gained": {"claimant": "character", "title": "title"},
+    "opinion.formed": {"character": "character", "target": "character"},
+}
+
+
+#: Setting words, as in the engine's default vocabulary (a world may override them).
+DEFAULT_VOCABULARY: Final[dict[str, str]] = {
+    "hold": "Hold",
+    "march": "March",
+    "crown": "Crown",
+    "crowned": "the Crowned",
+    "house": "House",
+    "offshoot": "offshoot",
 }
 
 #: Display text for enum-like detail values, per placeholder name.
@@ -59,7 +157,53 @@ VALUE_TEXT: Final[dict[str, dict[str, str]]] = {
         "autumn": "Autumn",
         "winter": "Winter",
     },
+    "cause": {
+        "infancy": "in infancy",
+        "illness": "of illness",
+        "old_age": "of old age",
+        "childbirth": "in childbirth",
+        "mishap": "in a mishap",
+    },
+    "illness": {
+        "fever": "a fever",
+        "wasting": "a wasting sickness",
+        "flux": "the flux",
+        "cough": "a racking cough",
+    },
+    "species": {"human": "human", "elder": "elder", "hillfolk": "hillfolk"},
+    "sex": {"female": "female", "male": "male"},
+    "law": {
+        "eldest": "eldest-heir succession",
+        "partition": "partition among the heirs",
+    },
+    "how": {"died": "died", "left_court": "left court", "line_moved": "passed into another house"},
+    "house.founded:origin": {
+        "genesis": "among the founding houses",
+        "offshoot": "branching from an older house",
+    },
+    "character.appeared:origin": {
+        "genesis": "was among the founding families",
+        "lowborn_spouse": "came to court as a lowborn spouse",
+        "raised": "was raised from the household",
+    },
+    "regency.ended:reason": {
+        "came_of_age": "as the ward came of age",
+        "ward_died": "with the death of the ward",
+        "regent_died": "with the death of the regent",
+    },
+    "claim.gained:reason": {
+        "passed_over": "after being passed over",
+        "escheat_kin": "as kin of the last holder",
+    },
+    "opinion.formed:reason": {
+        "passed_over": "passed over",
+        "granted": "granted land",
+        "dispossessed": "dispossessed",
+    },
 }
+
+#: Placeholders whose value is itself a vocabulary key (``tier`` = "hold" | "march" | "crown").
+VOCABULARY_VALUES: Final = frozenset({"tier"})
 
 MISSING: Final = "?"
 
@@ -126,13 +270,21 @@ def humanize_type(event_type: str) -> str:
     return " ".join(words).capitalize() if words else MISSING
 
 
-def _values(record: EventRecord, names: NameLookup | None) -> _Values:
+def _values(
+    record: EventRecord, names: NameLookup | None, vocabulary: Mapping[str, str] | None
+) -> _Values:
     values = _Values()
+    words = {**DEFAULT_VOCABULARY, **(vocabulary or {})}
+    for key, word in words.items():
+        values[f"v_{key}"] = word
+    ref_fields = REF_FIELDS.get(record.type, {})
 
     def put(source: Mapping[str, Any]) -> None:
         for key, value in source.items():
             if _is_ref(value):
                 values[key] = _name(value["kind"], value["id"], names, value.get("name"))
+            elif key in ref_fields and type(value) is int:
+                values[key] = _name(ref_fields[key], value, names)
             else:
                 values[key] = value
 
@@ -145,26 +297,55 @@ def _values(record: EventRecord, names: NameLookup | None) -> _Values:
         values[actor.role] = name
         by_kind.setdefault(actor.kind, name)
     for kind, name in by_kind.items():
-        if not isinstance(values.get(kind), str) or kind not in {a.role for a in record.actors}:
+        if not isinstance(values.get(kind), str):
             values[kind] = name
     if record.place is not None:
         values["place"] = _name(record.place.kind, record.place.id, names)
-    for key, table in VALUE_TEXT.items():
-        raw = values.get(key)
-        if isinstance(raw, str) and raw in table:
+    for key in list(values):
+        raw = values[key]
+        if not isinstance(raw, str):
+            continue
+        if key in VOCABULARY_VALUES and raw in words:
+            values[key] = words[raw]  # tier "march" -> the world's word for it
+            continue
+        table = VALUE_TEXT.get(f"{record.type}:{key}") or VALUE_TEXT.get(key)
+        if table is not None and raw in table:
             values[key] = table[raw]
     return values
 
 
 def template_for(record: EventRecord) -> str | None:
-    key = record.summary.key if record.summary is not None else record.type
-    return SUMMARY_TEMPLATES.get(key) or SUMMARY_TEMPLATES.get(record.type)
+    """The template used for ``record`` (see rule 1 in the module docstring), or None."""
+    if record.summary is not None:
+        parts = record.summary.key.split(".")
+        while len(parts) >= 2:
+            candidate = ".".join(parts)
+            if candidate == record.type:
+                break  # the plain type template comes after the variant lookup below
+            found = SUMMARY_TEMPLATES.get(candidate)
+            if found is not None:
+                return found
+            parts.pop()
+    field = VARIANT_FIELDS.get(record.type)
+    if field is not None:
+        variant = record.details.get(field)
+        if record.summary is not None and variant is None:
+            variant = record.summary.params.get(field)
+        if isinstance(variant, str):
+            found = SUMMARY_TEMPLATES.get(f"{record.type}.{variant}")
+            if found is not None:
+                return found
+    return SUMMARY_TEMPLATES.get(record.type)
 
 
-def render_summary(record: EventRecord, names: NameLookup | None = None) -> str:
+def render_summary(
+    record: EventRecord,
+    names: NameLookup | None = None,
+    vocabulary: Mapping[str, str] | None = None,
+) -> str:
     """One line of plain English for ``record``. Never raises."""
     try:
-        values = _values(record, names)
+        values = _values(record, names, vocabulary)
         template = template_for(record)
         if template is None:
             line = humanize_type(record.type)
@@ -184,6 +365,9 @@ def templates_document() -> dict[str, Any]:
         "missing": MISSING,
         "templates": dict(SUMMARY_TEMPLATES),
         "value_text": {k: dict(v) for k, v in VALUE_TEXT.items()},
+        "variant_fields": dict(VARIANT_FIELDS),
+        "ref_fields": {k: dict(v) for k, v in REF_FIELDS.items()},
+        "default_vocabulary": dict(DEFAULT_VOCABULARY),
         "rules": __doc__.split("How a line is rendered (:func:`render_summary`):", 1)[1].strip()
         if __doc__
         else "",

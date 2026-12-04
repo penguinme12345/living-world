@@ -14,6 +14,8 @@ functions, ``if TYPE_CHECKING:`` blocks and try/except are all seen. Rules (defa
   ``os.urandom``, ``uuid.uuid4`` ...), no star-imports from ``time``/``random``/``numpy.random``,
   and no numpy global RNG: only ``default_rng(<seed>)``, ``Generator``, ``SeedSequence`` and the
   bit generators may be used from ``numpy.random``.
+* ``minds``: never ``livingworld.engine.state`` or ``livingworld.engine.people`` (the world is
+  read only through ``livingworld.engine.knowledge``).
 * ``contracts``: stdlib only, and from livingworld only ``livingworld.contracts``.
 * ``viewers``: from livingworld only ``livingworld.contracts`` and ``livingworld.api``.
 
@@ -55,6 +57,12 @@ STDLIB_SERVERS: tuple[str, ...] = ("http.server", "socketserver", "wsgiref")
 #: Subpackages that may not import ``livingworld.api``.
 BELOW_API = frozenset({"engine", "eventlog", "metrics", "minds", "contracts"})
 
+#: Engine modules the minds may not import (they read the world through the Knowledge accessor).
+MINDS_FORBIDDEN: tuple[str, ...] = (
+    f"{PACKAGE}.engine.state",
+    f"{PACKAGE}.engine.people",
+)
+
 #: What viewers may import from livingworld.
 VIEWER_ALLOWED = ("contracts", "api", "viewers")
 
@@ -94,7 +102,7 @@ class Violation:
     lineno: int
     rule: str  # graphics-lib | server-lib | viewer-import | api-import | nondeterminism |
     #            contracts-non-stdlib | contracts-internal-import | viewer-internal-import |
-    #            syntax-error
+    #            minds-internal-import | syntax-error
     module: str
     message: str
 
@@ -284,6 +292,8 @@ def check_file(path: Path, root: Path) -> list[Violation]:
                 add(lineno, "nondeterminism", name, _CLOCK_MSG)
             if _numpy_global_rng(name):
                 add(lineno, "nondeterminism", name, _RNG_MSG)
+        if sub == "minds" and any(_is_under(name, m) for m in MINDS_FORBIDDEN):
+            add(lineno, "minds-internal-import", name, "minds read the world via engine.knowledge")
         if sub == "contracts":
             if own and not _is_under(name, f"{PACKAGE}.contracts") and name != PACKAGE:
                 add(lineno, "contracts-internal-import", name, "contracts import only contracts")

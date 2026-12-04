@@ -1,0 +1,36 @@
+{
+  "_doc": "Species table (D-29). Placeholder species with generic names; lore comes later (D-31). Lifespan is a typical old age in years; maturity_age is the age of adulthood; fertility multiplies birth chances; interbreeding_group decides who may marry (same group only). Rates in demography.json are written for lifespan 70 and scaled by lifespan/70.",
+  "human": {
+    "name": "human",
+    "lifespan": 70,
+    "maturity_age": 16,
+    "fertility": 1.0,
+    "size": "medium",
+    "habitat": ["plains", "forest", "hills", "steppe", "marsh", "saltflat"],
+    "magic_affinity": 0.3,
+    "interbreeding_group": "folk",
+    "essence": 10.0
+  },
+  "elder": {
+    "name": "elder",
+    "lifespan": 200,
+    "maturity_age": 30,
+    "fertility": 0.5,
+    "size": "medium",
+    "habitat": ["forest", "hills"],
+    "magic_affinity": 0.8,
+    "interbreeding_group": "folk",
+    "essence": 30.0
+  },
+  "hillfolk": {
+    "name": "hillfolk",
+    "lifespan": 90,
+    "maturity_age": 18,
+    "fertility": 0.9,
+    "size": "small",
+    "habitat": ["mountains", "hills"],
+    "magic_affinity": 0.2,
+    "interbreeding_group": "stonekin",
+    "essence": 12.0
+  }
+}

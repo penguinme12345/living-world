@@ -49,6 +49,8 @@ T = TypeVar("T")
 DEFAULT_PORT = 8765
 DEFAULT_TPS = 4.0
 MAX_EVENTS_LIMIT = 500
+MAX_FAMILY_DEPTH = 20
+MAX_BATCH_IDS = 200
 DEFAULT_EVENTS_LIMIT = 200
 MAX_STEP_TURNS = 1200
 MAX_FAST_FORWARD_TURNS = 12 * 1000
@@ -59,6 +61,8 @@ TPS_WINDOW = 2.0
 STATIC_FILES = {
     "index.html": "text/html; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
+    "people.js": "text/javascript; charset=utf-8",
+    "tree.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
 }
 
@@ -150,6 +154,7 @@ class Runtime:
         self._province_names: dict[int, str] = {}
         self._realm_names: dict[int, str] = {}
         self._realm_names_turn = -1
+        self._entity_names: dict[tuple[str, int], str] = {}
 
     # ---- lifecycle --------------------------------------------------------------------------
 
@@ -293,19 +298,39 @@ class Runtime:
         if turn != self._realm_names_turn:
             self._realm_names = {r.id: r.name for r in s.state().realms}
             self._realm_names_turn = turn
+            self._entity_names.clear()  # display names can change (house, epithet)
 
         def lookup(kind: str, id_: int) -> str | None:
             if kind == "province":
                 return self._province_names.get(id_)
             if kind == "realm":
                 return self._realm_names.get(id_)
-            return None
+            fn = getattr(s, kind, None) if kind in ("character", "house", "title") else None
+            if fn is None:
+                return None
+            key = (kind, id_)
+            if key not in self._entity_names:
+                view = fn(id_)
+                if view is None:
+                    return None
+                # The view's own names map has the display name ("Aldric Varreth", "House
+                # Varreth"); `name` alone is the given or bare name.
+                view_names = getattr(view, "names", None) or {}
+                name = view_names.get(f"{kind}:{id_}") or getattr(view, "name", None)
+                if name is None:
+                    return None
+                self._entity_names[key] = name
+            return self._entity_names[key]
 
         return lookup
 
     def with_text(self, s: Session, events: Iterable[EventRecord]) -> list[EventRecord]:
         names = self.names(s)
-        return [e if e.text is not None else e.with_text(render_summary(e, names)) for e in events]
+        vocab = self._info.vocabulary if self._info is not None else None
+        return [
+            e if e.text is not None else e.with_text(render_summary(e, names, vocab))
+            for e in events
+        ]
 
     # ---- the loop --------------------------------------------------------------------------
 
@@ -494,8 +519,26 @@ def events_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
     actor = parse_ref(one("actor"), "actor")
     prefix = (one("type_prefix") or "").strip()
     extra: dict[str, Any] = {"type_prefix": prefix} if prefix else {}
+    latest = parse_int(one("latest"), "latest", 0, 0, MAX_EVENTS_LIMIT)
 
     def go(s: Session) -> dict[str, Any]:
+        recent = getattr(s, "recent", None)
+        if latest and recent is not None and types is None and after_id == 0:
+            found = recent(latest, place=place, actor=actor, type_prefix=prefix or None)
+            events = rt.with_text(s, reversed(found))  # newest first -> oldest first
+            return EventPage(world_id=s.info().world_id, events=events).to_dict()
+        if latest:
+            # The newest `latest` matching events (still oldest first, like any page).
+            window: collections.deque[EventRecord] = collections.deque(maxlen=latest)
+            world_id = ""
+            after: int | None = after_id
+            while after is not None:
+                page = s.events(after, MAX_EVENTS_LIMIT, types=types, place=place, actor=actor,
+                                **extra)  # fmt: skip
+                world_id = page.world_id
+                window.extend(page.events)
+                after = page.events[-1].id if page.events and page.next_after_id else None
+            return EventPage(world_id=world_id, events=rt.with_text(s, window)).to_dict()
         page = s.events(after_id, limit, types=types, place=place, actor=actor, **extra)
         events = rt.with_text(s, page.events)
         return EventPage(
@@ -544,16 +587,90 @@ def province_endpoint(rt: Runtime, province_id: int) -> dict[str, Any]:
                 recent.extend(page.events)
                 after = page.next_after_id if page.events else None
             newest_first = rt.with_text(s, reversed(recent))
+        title = getattr(s, "title", None)
+        hold = title(province_id) if title is not None else None  # hold title id = province id
         return {
             "world_id": snapshot.world_id,
             "turn": snapshot.turn,
             "info": info.to_dict(),
             "state": None if state is None else state.to_dict(),
             "owner": None if owner is None else owner.to_dict(),
+            "hold": None if hold is None else hold.to_dict(),
             "recent_events": [e.to_dict() for e in newest_first],
         }
 
     return rt.call(go)
+
+
+def _as_dict(obj: Any) -> Any:
+    return obj.to_dict() if hasattr(obj, "to_dict") else obj
+
+
+def view_endpoint(
+    rt: Runtime, method: str, *args: Any, what: str, wrap: str | None = None, **kw: Any
+) -> dict[str, Any]:
+    """Call an optional api read method on the sim thread and return its contract dict.
+
+    501 if this session has no such method (older api), 404 if it returns None. List results
+    are wrapped as ``{wrap: [...]}`` so every response is a JSON object.
+    """
+
+    def go(s: Session) -> dict[str, Any]:
+        fn = getattr(s, method, None)
+        if fn is None:
+            raise ApiError(
+                HTTPStatus.NOT_IMPLEMENTED, "not_available", f"this world has no {method}() yet"
+            )
+        result = fn(*args, **kw)
+        if result is None:
+            raise not_found(f"no {what}")
+        if wrap is not None:
+            return {wrap: [_as_dict(x) for x in result]}
+        data = _as_dict(result)
+        if not isinstance(data, dict):
+            raise TypeError(f"{method}() returned {type(data).__name__}")
+        return data
+
+    return rt.call(go)
+
+
+def chronicle_endpoint(rt: Runtime, house_id: int, query: dict[str, list[str]]) -> dict[str, Any]:
+    after_id = parse_int(query.get("after_id", [None])[-1], "after_id", 0, 0, 2**53 - 1)
+    limit = parse_int(query.get("limit", [None])[-1], "limit", 200, 1, MAX_EVENTS_LIMIT)
+    return view_endpoint(
+        rt, "chronicle", house_id, what=f"house {house_id}", after_id=after_id, limit=limit
+    )
+
+
+def family_endpoint(rt: Runtime, character_id: int, query: dict[str, list[str]]) -> dict[str, Any]:
+    up = parse_int(query.get("up", [None])[-1], "up", 2, 0, MAX_FAMILY_DEPTH)
+    down = parse_int(query.get("down", [None])[-1], "down", 3, 0, MAX_FAMILY_DEPTH)
+    return view_endpoint(
+        rt, "family", character_id, what=f"character {character_id}", up=up, down=down
+    )
+
+
+def characters_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
+    """``/api/characters?ids=1,2,3``: several character views in one call (for link labels)."""
+    raw = query.get("ids", [""])[-1]
+    try:
+        ids = [int(x) for x in raw.split(",") if x.strip()]
+    except ValueError:
+        raise bad_request("ids must be a comma-separated list of integers") from None
+    if not ids or len(ids) > MAX_BATCH_IDS or any(i < 0 for i in ids):
+        raise bad_request(f"ids must list 1 to {MAX_BATCH_IDS} non-negative integers")
+    return view_endpoint(rt, "characters", ids, what="characters", wrap="characters")
+
+
+def flag(query: dict[str, list[str]], key: str) -> bool | None:
+    raw = query.get(key, [None])[-1]
+    if raw is None or raw == "":
+        return None
+    if raw in ("1", "true", "yes"):
+        return True
+    if raw in ("0", "false", "no"):
+        return False
+    raise bad_request(f"{key} must be 1 or 0")
 
 
 def read_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
@@ -573,6 +690,8 @@ def read_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
         )
     ctype = (handler.headers.get("Content-Type") or "").split(";")[0].strip().lower()
     if ctype != "application/json":
+        if length:
+            handler.rfile.read(length)  # drain, so the client never sees a connection reset
         raise ApiError(
             HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
             "unsupported_media_type",
@@ -762,7 +881,37 @@ class Handler(BaseHTTPRequestHandler):
         elif len(parts) == 3 and parts[1] == "provinces":
             self._json(province_endpoint(rt, self._id(parts[2], "province")))
         else:
-            raise not_found(f"no such endpoint {url.path!r}")
+            self._json(self._people(rt, parts[1:], parse_qs(url.query), url.path))
+
+    def _people(
+        self, rt: Runtime, parts: list[str], query: dict[str, list[str]], path: str
+    ) -> dict[str, Any]:
+        """Step 2 reads: characters, houses, titles, family trees and chronicles."""
+        n = len(parts)
+        if parts == ["houses"]:
+            alive = flag(query, "alive")
+            kw = {} if alive is None else {"alive": alive}
+            return view_endpoint(rt, "houses", what="houses", wrap="houses", **kw)
+        if parts == ["characters"]:
+            return characters_endpoint(rt, query)
+        if parts == ["titles"]:
+            return view_endpoint(rt, "titles", what="titles", wrap="titles")
+        if n >= 2 and parts[0] in ("characters", "houses", "titles"):
+            kind = parts[0][:-1]
+            id_ = self._id(parts[1], kind)
+            if n == 2:
+                return view_endpoint(rt, kind, id_, what=f"{kind} {id_}")
+            if n == 3 and kind == "character" and parts[2] == "family":
+                return family_endpoint(rt, id_, query)
+            if n == 3 and kind == "house" and parts[2] == "members":
+                living = flag(query, "living")
+                return view_endpoint(
+                    rt, "house_members", id_, what=f"house {id_}", wrap="members",
+                    living=True if living is None else living,
+                )  # fmt: skip
+            if n == 3 and kind == "house" and parts[2] == "chronicle":
+                return chronicle_endpoint(rt, id_, query)
+        raise not_found(f"no such endpoint {path!r}")
 
     def _post(self) -> None:
         url = urlsplit(self.path)

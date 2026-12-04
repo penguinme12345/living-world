@@ -1,0 +1,199 @@
+"""The Knowledge accessor: how scripted decisions see the world.
+
+Every decision in ``livingworld.minds`` reads the world through a :class:`Knowledge` object
+(``knows`` / ``believes`` and the typed helpers built on them) and never touches world state.
+Step 2 supplies :class:`TruthKnowledge`, which returns the truth; Step 5 swaps in a belief-based
+implementation without touching the minds. The helpers all go through :meth:`Knowledge.believes`,
+so an implementation that lies there lies everywhere (a test fakes one).
+
+Mechanics (mortality, fertility, the succession law) read the truth directly instead: the
+simulation decides what happens, minds decide what people want.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from livingworld.engine.people import kin
+from livingworld.engine.people.species import can_interbreed, demography, get_species
+
+if TYPE_CHECKING:
+    from livingworld.engine.state import World
+
+
+@dataclass(frozen=True)
+class Fact:
+    """A question about the world: ``kind`` of ``subject`` (and ``arg``)."""
+
+    kind: str
+    subject: int | None = None
+    arg: int | str | None = None
+
+
+@dataclass(frozen=True)
+class Belief:
+    value: Any
+    confidence: float = 1.0
+    source: str = "truth"
+
+
+class Knowledge:
+    """Base class: typed helpers over ``believes``. Subclasses implement ``believes``."""
+
+    turn: int = 0
+
+    def believes(self, fact: Fact) -> Belief | None:
+        raise NotImplementedError
+
+    def knows(self, fact: Fact) -> bool:
+        b = self.believes(fact)
+        return b is not None and bool(b.value)
+
+    def _value(
+        self, kind: str, subject: int | None = None, arg: Any = None, default: Any = None
+    ) -> Any:
+        b = self.believes(Fact(kind, subject, arg))
+        return default if b is None else b.value
+
+    # ---- helpers the minds use ---------------------------------------------------------------
+
+    def alive(self, c: int) -> bool:
+        return bool(self._value("alive", c, default=False))
+
+    def age(self, c: int) -> int:
+        return int(self._value("age", c, default=0))
+
+    def is_adult(self, c: int) -> bool:
+        return self.age(c) >= int(self._value("maturity", c, default=16))
+
+    def sex(self, c: int) -> str:
+        return str(self._value("sex", c, default="male"))
+
+    def house(self, c: int) -> int | None:
+        return self._value("house", c)
+
+    def spouse(self, c: int) -> int | None:
+        return self._value("spouse", c)
+
+    def traits(self, c: int) -> tuple[str, ...]:
+        return tuple(self._value("traits", c, default=()))
+
+    def aptitude(self, c: int, name: str) -> int:
+        return int(self._value("aptitude", c, name, default=0))
+
+    def rank(self, c: int) -> int:
+        """0 landless, 1 hold, 2 march, 3 crown."""
+        return int(self._value("rank", c, default=0))
+
+    def species(self, c: int) -> str:
+        return str(self._value("species", c, default="human"))
+
+    def culture(self, c: int) -> str:
+        return str(self._value("culture", c, default=""))
+
+    def realm(self, c: int) -> int | None:
+        return self._value("realm", c)
+
+    def can_wed(self, a: int, b: int) -> bool:
+        return bool(self._value("can_wed", a, b, default=False))
+
+    def close_kin(self, a: int, b: int) -> bool:
+        return bool(self._value("close_kin", a, b, default=True))
+
+    def max_age_gap(self, c: int) -> float:
+        return float(self._value("age_gap", c, default=15.0))
+
+    def opinion(self, a: int, b: int) -> int:
+        return int(self._value("opinion", a, b, default=0))
+
+    def children(self, c: int) -> tuple[int, ...]:
+        return tuple(self._value("children", c, default=()))
+
+    def siblings(self, c: int) -> tuple[int, ...]:
+        return tuple(self._value("siblings", c, default=()))
+
+    def holder(self, title: int) -> int | None:
+        return self._value("holder", title)
+
+    def landless(self, c: int) -> bool:
+        return self.rank(c) == 0
+
+
+class TruthKnowledge(Knowledge):
+    """Returns the truth about everything (Step 2). ``observer`` is who is asking."""
+
+    def __init__(self, world: World, turn: int, observer: int | None = None) -> None:
+        self._w = world
+        self.turn = turn
+        self.observer = observer
+
+    def believes(self, fact: Fact) -> Belief | None:
+        _w, ps = self._w, self._w.people
+        k, s, a = fact.kind, fact.subject, fact.arg
+        if k == "holder":
+            if s is None or not 0 <= s < len(ps.titles):
+                return None
+            return Belief(ps.titles[s].holder)
+        if s is None or not 0 <= s < len(ps.characters):
+            return None
+        c = ps.characters[s]
+        if k == "alive":
+            return Belief(c.living)
+        if k == "age":
+            return Belief(c.age(self.turn))
+        if k == "maturity":
+            return Belief(get_species(c.species).maturity_age)
+        if k == "sex":
+            return Belief(c.sex)
+        if k == "house":
+            return Belief(c.house)
+        if k == "spouse":
+            return Belief(c.spouse)
+        if k == "traits":
+            return Belief(c.traits)
+        if k == "aptitude":
+            from livingworld.contracts import APTITUDES
+
+            return Belief(c.aptitudes[APTITUDES.index(str(a))])
+        if k == "rank":
+            return Belief(ps.rank(c))
+        if k == "species":
+            return Belief(c.species)
+        if k == "culture":
+            return Belief(c.culture)
+        if k == "realm":
+            return Belief(self._realm(c))
+        if k == "can_wed":
+            o = ps.characters[int(a)]  # type: ignore[arg-type]
+            return Belief(c.sex != o.sex and can_interbreed(c.species, o.species))
+        if k == "close_kin":
+            return Belief(kin.close_kin(ps, c.id, int(a)))  # type: ignore[arg-type]
+        if k == "age_gap":
+            return Belief(demography()["court"]["max_age_gap_years"] * get_species(c.species).scale)
+        if k == "opinion":
+            return Belief(self._opinion(c, int(a)))  # type: ignore[arg-type]
+        if k == "children":
+            return Belief(tuple(c.children))
+        if k == "siblings":
+            return Belief(tuple(kin.siblings(ps, c)))
+        return None
+
+    def _realm(self, c: Any) -> int | None:
+        ps = self._w.people
+        t = ps.primary_title(c)
+        if t is not None:
+            return ps.realm_of(t.id)
+        if c.house is not None:
+            seat = ps.houses[c.house].seat
+            if seat is not None:
+                return self._w.provinces[seat].owner
+        return None
+
+    def _opinion(self, c: Any, toward: int) -> int:
+        total = 0.0
+        for o in c.opinions:
+            if o[0] == toward:
+                years = (self.turn - o[3]) / 12.0
+                total += o[1] * 0.5 ** (years / o[4])
+        return round(total)

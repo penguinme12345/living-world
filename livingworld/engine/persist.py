@@ -25,6 +25,7 @@ import numpy as np
 from livingworld import __version__
 from livingworld.contracts import dumps
 from livingworld.engine.config import WorldConfig
+from livingworld.engine.people.state import PeopleState
 from livingworld.engine.state import (
     GRID_ARRAYS,
     GRID_DTYPES,
@@ -146,9 +147,10 @@ def load_world(world_dir: Path) -> World:
                 development=d["initial_development"],
             )
         )
-    for pid, dev, owner in dynamic["provinces"]:
-        provinces[pid].development = dev
-        provinces[pid].owner = owner
+    for pid, dev, owner, pop, unrest, level, pressure, mark in dynamic["provinces"]:
+        pr = provinces[pid]
+        pr.development, pr.owner, pr.population = dev, owner, pop
+        pr.unrest, pr.unrest_level, pr.pressure, pr.dev_mark = unrest, level, pressure, mark
     world = World(
         config=config,
         grid=grid,
@@ -158,6 +160,7 @@ def load_world(world_dir: Path) -> World:
         initial_development=[d["initial_development"] for d in static["provinces"]],
         map_hash=header["map_hash"],
         realms=[Realm(**r) for r in dynamic["realms"]],
+        people=PeopleState.from_dict(dynamic["people"]),
         turn=dynamic["turn"],
         next_event_id=dynamic["next_event_id"],
     )

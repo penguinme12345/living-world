@@ -4,6 +4,12 @@ What viewers get from ``livingworld.api``: static world facts (``WorldInfo``), t
 (``MapSnapshot``: rasters + province facts + borders) and the dynamic state at a turn
 (``StateSnapshot``: owners, development, realms). Stdlib only.
 
+Step 2 added optional fields (no version bump): ``WorldInfo.character_count/house_count``,
+``ProvinceState.holder/march/crown/population/unrest``, ``RealmView.title/ruler/house/law``
+and ``StateSnapshot.titles``. Realm ids stay the Step 1 ids (one per founded Crown);
+``RealmView.title`` is the Crown's title id. ``WorldInfo.realm_count`` counts independent
+rulers (one ruler holding two Crowns is one realm). See ``contracts/people.py``.
+
 Conventions:
 
 * Coordinates are grid cells; ``Point`` values are cell centres (``x + 0.5``).
@@ -37,6 +43,7 @@ from livingworld.contracts._json import (
 )
 from livingworld.contracts._json import field as get_field
 from livingworld.contracts.events import GameDate
+from livingworld.contracts.people import TitleView
 
 WORLD_SCHEMA_VERSION: Final = 1
 WORLD_INFO_SCHEMA: Final = "livingworld.world_info"
@@ -65,6 +72,16 @@ def _check_header(obj: Any, schema: str, path: str) -> None:
             f"{path}.schema_version: this reader understands {WORLD_SCHEMA_VERSION}, "
             f"got {obj.schema_version}"
         )
+
+
+def _opt_int(d: Any, key: str, path: str) -> int | None:
+    value = get_field(d, key, path, None)
+    return None if value is None else check_int(value, f"{path}.{key}")
+
+
+def _opt_str(d: Any, key: str, path: str) -> str | None:
+    value = get_field(d, key, path, None)
+    return None if value is None else check_str(value, f"{path}.{key}")
 
 
 def _header(d: Any, path: str) -> dict[str, Any]:
@@ -302,8 +319,10 @@ class WorldInfo:
     date: GameDate
     last_event_id: int
     province_count: int
-    realm_count: int
+    realm_count: int  # independent rulers
     vocabulary: dict[str, str] = field(default_factory=dict)
+    character_count: int = 0  # living characters in court
+    house_count: int = 0  # houses with living members in court
     schema: str = WORLD_INFO_SCHEMA
     schema_version: int = WORLD_SCHEMA_VERSION
 
@@ -320,6 +339,8 @@ class WorldInfo:
             "last_event_id",
             "province_count",
             "realm_count",
+            "character_count",
+            "house_count",
         ):
             check_int(getattr(self, name), f"world_info.{name}")
         if not isinstance(self.date, GameDate):
@@ -349,6 +370,8 @@ class WorldInfo:
             "province_count": self.province_count,
             "realm_count": self.realm_count,
             "vocabulary": dict(self.vocabulary),
+            "character_count": self.character_count,
+            "house_count": self.house_count,
         }
 
     def to_json(self, *, indent: int | None = None) -> str:
@@ -380,6 +403,10 @@ class WorldInfo:
             **strs,
             date=GameDate.from_dict(get_field(d, "date", path), f"{path}.date"),
             vocabulary=dict(as_mapping(get_field(d, "vocabulary", path, {}), f"{path}.vocabulary")),
+            character_count=check_int(
+                get_field(d, "character_count", path, 0), f"{path}.character_count"
+            ),
+            house_count=check_int(get_field(d, "house_count", path, 0), f"{path}.house_count"),
         )
 
     @classmethod
@@ -496,24 +523,50 @@ class ProvinceState:
     id: int
     owner: int | None  # realm id
     development: int  # 1..10
+    holder: int | None = None  # character holding the hold
+    march: int | None = None  # title id of the March this hold sits under (de facto)
+    crown: int | None = None  # title id of the Crown at the top of the liege chain
+    population: int = 0
+    unrest: float = 0.0  # 0..1
 
     def __post_init__(self) -> None:
         check_int(self.id, "province_state.id")
-        if self.owner is not None:
-            check_int(self.owner, f"province_state[{self.id}].owner")
+        for name in ("owner", "holder", "march", "crown"):
+            if getattr(self, name) is not None:
+                check_int(getattr(self, name), f"province_state[{self.id}].{name}")
         check_int(self.development, f"province_state[{self.id}].development")
+        check_int(self.population, f"province_state[{self.id}].population")
+        _set(self, "unrest", float(check_number(self.unrest, f"province_state[{self.id}].unrest")))
 
     def to_dict(self) -> dict[str, JSONValue]:
-        return {"id": self.id, "owner": self.owner, "development": self.development}
+        return {
+            "id": self.id,
+            "owner": self.owner,
+            "development": self.development,
+            "holder": self.holder,
+            "march": self.march,
+            "crown": self.crown,
+            "population": self.population,
+            "unrest": self.unrest,
+        }
 
     @classmethod
     def from_dict(cls, data: Any, path: str = "province_state") -> ProvinceState:
         d = as_mapping(data, path)
-        owner = get_field(d, "owner", path, None)
+
+        def opt(key: str) -> int | None:
+            value = get_field(d, key, path, None)
+            return None if value is None else check_int(value, f"{path}.{key}")
+
         return cls(
             id=check_int(get_field(d, "id", path), f"{path}.id"),
-            owner=None if owner is None else check_int(owner, f"{path}.owner"),
+            owner=opt("owner"),
             development=check_int(get_field(d, "development", path), f"{path}.development"),
+            holder=opt("holder"),
+            march=opt("march"),
+            crown=opt("crown"),
+            population=check_int(get_field(d, "population", path, 0), f"{path}.population"),
+            unrest=check_number(get_field(d, "unrest", path, 0.0), f"{path}.unrest"),
         )
 
 
@@ -525,6 +578,10 @@ class RealmView:
     capital: int  # province id
     province_count: int
     founded_turn: int
+    title: int | None = None  # the Crown's title id
+    ruler: int | None = None  # character id
+    house: int | None = None  # the ruler's house
+    law: str | None = None  # succession law of the primary title
 
     def __post_init__(self) -> None:
         check_int(self.id, "realm.id")
@@ -532,6 +589,11 @@ class RealmView:
         check_str(self.tier, f"realm[{self.id}].tier")
         for name in ("capital", "province_count", "founded_turn"):
             check_int(getattr(self, name), f"realm[{self.id}].{name}")
+        for name in ("title", "ruler", "house"):
+            if getattr(self, name) is not None:
+                check_int(getattr(self, name), f"realm[{self.id}].{name}")
+        if self.law is not None:
+            check_str(self.law, f"realm[{self.id}].law")
 
     def to_dict(self) -> dict[str, JSONValue]:
         return {
@@ -541,6 +603,10 @@ class RealmView:
             "capital": self.capital,
             "province_count": self.province_count,
             "founded_turn": self.founded_turn,
+            "title": self.title,
+            "ruler": self.ruler,
+            "house": self.house,
+            "law": self.law,
         }
 
     @classmethod
@@ -555,6 +621,10 @@ class RealmView:
                 get_field(d, "province_count", path), f"{path}.province_count"
             ),
             founded_turn=check_int(get_field(d, "founded_turn", path), f"{path}.founded_turn"),
+            title=_opt_int(d, "title", path),
+            ruler=_opt_int(d, "ruler", path),
+            house=_opt_int(d, "house", path),
+            law=_opt_str(d, "law", path),
         )
 
 
@@ -566,6 +636,7 @@ class StateSnapshot:
     last_event_id: int
     provinces: list[ProvinceState] = field(default_factory=list)
     realms: list[RealmView] = field(default_factory=list)
+    titles: list[TitleView] = field(default_factory=list)
     schema: str = STATE_SNAPSHOT_SCHEMA
     schema_version: int = WORLD_SCHEMA_VERSION
 
@@ -582,8 +653,12 @@ class StateSnapshot:
         for i, r in enumerate(check_list(self.realms, "state.realms")):
             if not isinstance(r, RealmView):
                 raise ContractError(f"state.realms[{i}]: expected RealmView")
+        for i, t in enumerate(check_list(self.titles, "state.titles")):
+            if not isinstance(t, TitleView):
+                raise ContractError(f"state.titles[{i}]: expected TitleView")
         _set(self, "provinces", list(self.provinces))
         _set(self, "realms", list(self.realms))
+        _set(self, "titles", list(self.titles))
 
     def to_dict(self) -> dict[str, JSONValue]:
         return {
@@ -595,6 +670,7 @@ class StateSnapshot:
             "last_event_id": self.last_event_id,
             "provinces": [p.to_dict() for p in self.provinces],
             "realms": [r.to_dict() for r in self.realms],
+            "titles": [t.to_dict() for t in self.titles],
         }
 
     def to_json(self, *, indent: int | None = None) -> str:
@@ -618,6 +694,12 @@ class StateSnapshot:
             realms=[
                 RealmView.from_dict(x, f"{path}.realms[{i}]")
                 for i, x in enumerate(check_list(get_field(d, "realms", path), f"{path}.realms"))
+            ],
+            titles=[
+                TitleView.from_dict(x, f"{path}.titles[{i}]")
+                for i, x in enumerate(
+                    check_list(get_field(d, "titles", path, []), f"{path}.titles")
+                )
             ],
         )
 

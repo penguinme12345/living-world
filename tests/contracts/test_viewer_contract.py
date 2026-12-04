@@ -138,8 +138,8 @@ def test_event_reader_ignores_unknown_fields_at_every_level() -> None:
     data = page_dict()
     counter = [0]
     _inject_unknown(data, counter)
-    # page, 6 events, 6 dates, 4 actors, 4 places, 5 summaries
-    assert counter[0] == 1 + 6 + 6 + 4 + 4 + 5
+    # page, 7 events, 7 dates, 7 actors, 5 places, 6 summaries
+    assert counter[0] == 1 + 7 + 7 + 7 + 5 + 6
     assert EventPage.from_dict(data) == example_event_page()
 
 

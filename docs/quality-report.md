@@ -106,7 +106,7 @@ inside).
 **Headless speed.** Catches the engine becoming too slow for long runs and evolution.
 
 - How computed: Simulated monthly turns divided by wall-clock seconds (perf_counter) of the headless loop, events committed every 12 turns, excluding worldgen and report writing. Headline: slowest seed. Step 4 relaxes the floor to 30.
-- Unit: `turns_per_second`; aggregation: `min_over_seeds`; introduced in step 1; gate metric: no (measured from Step 1, gating from Step 2)
+- Unit: `turns_per_second`; aggregation: `min_over_seeds`; introduced in step 1; gate metric: yes (gating since Step 2)
 - Proposed band: min 50, no upper bound
 - Why: Step 2 gate asks for 50 turns/s headless (300 years = 3,600 turns, about 72 s per seed, so 20 seeds fit in a coffee break). Step 4 relaxes it to about 30 once beliefs exist.
 ### `event_type_max_share`
@@ -145,10 +145,10 @@ inside).
 
 **Mean reign length.** Catches rulers dying too fast (succession churn) or living forever.
 
-- How computed: Mean length in years of all completed reigns of top-tier and middle-tier titles; reigns still running at the end are excluded. Mean over seeds.
+- How computed: Mean length in years of completed reigns of March and Crown titles, read from the `title.passed` events in the log. A reign runs from a non-genesis `title.passed` to the next one for that title; genesis holders' reigns (start unknown) and reigns still running at the end are excluded. Mean over seeds.
 - Unit: `years`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: yes
 - Proposed band: min 12, max 30
-- Why: Historical medieval monarchs averaged roughly 15 to 25 years on the throne. 12 to 30 leaves room for a game world while catching rulers who die every few years or live forever.
+- Why: Historical medieval monarchs averaged roughly 15 to 25 years on the throne (D-23). 12 to 30 leaves room for a game world while catching rulers who die every few years or live forever.
 ### `reign_length_short_share`
 
 **Share of very short reigns.** Catches succession bugs that a healthy mean can hide.
@@ -156,23 +156,71 @@ inside).
 - How computed: Completed reigns shorter than 2 years divided by all completed reigns.
 - Unit: `share`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: no
 - Proposed band: no lower bound, max 0.25
-- Why: A healthy mean can hide a cluster of reigns that end almost at once (bad succession code). A quarter is generous; real lists have some, but not that many.
+- Why: A healthy mean can hide a cluster of reigns that end almost at once (bad succession code). A quarter is generous.
 ### `houses_founded_per_century`
 
-**Houses founded per century.** Catches stagnation: no new houses rising.
+**Houses founded per century.** Informational: how fast new houses rise.
 
-- How computed: New houses (including offshoots) founded, times 100 / years simulated. Per 200 provinces until normalisation by map size is decided.
-- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: yes
-- Proposed band: min 3, max 25
-- Why: "Steady churn" (D-08). On a 200-province map with tens of houses, 3 to 25 new houses per century keeps family trees growing without a flood. To normalise by map size later.
+- How computed: Houses founded after genesis (offshoots and raised houses), times 100 / years simulated. About 130 houses exist at the start.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: no
+- Proposed band: 10 to 40 (informational, not a gate)
+- Why: Cadet lines found a house only when a whole line (spouse, children) takes a March or higher title, or when a cadet's land passes to his own line, so churn stays slow enough to write a chronicle of one house. `band_confirmed` stays false.
 ### `houses_extinct_per_century`
 
-**Houses extinct per century.** Catches houses being immortal (or dying off too fast).
+**Houses extinct per century.** Informational: how fast houses die out.
 
-- How computed: Houses whose last living member died, times 100 / years simulated.
-- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: yes
-- Proposed band: min 2, max 20
-- Why: Step 2 gate: some houses die out while new ones rise. At least 2 per century; more than 20 means the world is a graveyard.
+- How computed: Houses with a `house.extinct` event, times 100 / years simulated. A house is extinct when its last living member in court dies or leaves court.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: no
+- Proposed band: 10 to 40 (informational, not a gate)
+- Why: Same as houses_founded_per_century. The first century also counts the decline of the 130 genesis houses.
+### `houses_churn`
+
+**Houses founded and extinct (both happen).** Catches a frozen world: no house rising, or none ever dying out.
+
+- How computed: Per seed, the smaller of the houses founded after genesis and the houses extinct. Headline: worst seed.
+- Unit: `count`; aggregation: `min_over_seeds`; introduced in step 2; gate metric: yes
+- Proposed band: min 1, no upper bound
+- Why: The Step 2 gate: some houses die out while new ones rise, in every seed.
+### `titles_without_holder`
+
+**Titles without a living holder.** Catches succession leaving a title vacant.
+
+- How computed: Yearly invariant sweep (`engine/people/invariants.py`): titles whose holder is missing, dead or out of court, summed over every sweep. Headline: worst seed.
+- Unit: `count`; aggregation: `max_over_seeds`; introduced in step 2; gate metric: yes
+- Proposed band: no lower bound, max 0
+- Why: Step 2 gate: no title without a holder, ever.
+### `orphaned_vassals`
+
+**Orphaned vassal titles.** Catches broken liege chains.
+
+- How computed: Yearly invariant sweep: non-Crown titles whose liege is missing, does not outrank them, has no living holder or does not lead to a Crown, summed over every sweep. `detail.other_violations` counts the other invariants (owner mismatch, dead spouse, index mismatch). Headline: worst seed.
+- Unit: `count`; aggregation: `max_over_seeds`; introduced in step 2; gate metric: yes
+- Proposed band: no lower bound, max 0
+- Why: Step 2 gate: no orphaned vassals, ever.
+### `houses_alive`
+
+**Houses alive at the end.** Informational: houses with living members in court.
+
+- How computed: Houses without an extinct turn when the run ends. Mean over seeds.
+- Unit: `count`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: no
+- Proposed band: none (informational)
+- Why: Shows whether the house count stays steady.
+### `realm_count`
+
+**Independent realms at the end.** Informational: independent rulers.
+
+- How computed: Distinct living holders of Crown titles when the run ends (one ruler of two Crowns is one realm, D-24 answer 3); `detail` has min and max.
+- Unit: `count`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: no
+- Proposed band: none (informational)
+- Why: Step 3 gives realm turnover a band.
+### `characters_alive`
+
+**Characters alive in court at the end.** Informational: the simulated population, which drives speed.
+
+- How computed: Living characters still in court when the run ends; `detail` has min and max.
+- Unit: `count`; aggregation: `mean_over_seeds`; introduced in step 2; gate metric: no
+- Proposed band: none (informational)
+- Why: Court exit at 25 keeps this near 1,000.
 
 ## Step 3: the political world
 ### `event_type_variety`

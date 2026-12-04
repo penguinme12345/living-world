@@ -1,0 +1,29 @@
+{
+  "extinct_turn": null,
+  "founded_turn": 0,
+  "founder": 0,
+  "founding_event": 2,
+  "head": 2,
+  "id": 0,
+  "living_members": 3,
+  "name": "Vell",
+  "names": {
+    "character:0": "Aldric Vell",
+    "character:1": "Bera",
+    "character:2": "Corin Vell",
+    "house:0": "House Vell",
+    "title:2": "Crown of Vell"
+  },
+  "offshoots": [
+    1
+  ],
+  "origin": "genesis",
+  "parent_house": null,
+  "schema": "livingworld.house_view",
+  "schema_version": 1,
+  "seat": 0,
+  "titles": [
+    2
+  ],
+  "total_members": 5
+}

@@ -1,0 +1,43 @@
+{
+  "_doc": "Life-cycle rates for a species of lifespan 70 (scaled by lifespan/70 for others). Tuned with the metrics harness so the mean reign of a March or Crown holder lands in 12-30 years (D-23).",
+  "mortality": {
+    "infant_annual": 0.10,
+    "child_annual": 0.025,
+    "youth_annual": 0.006,
+    "adult_base": 0.0034,
+    "adult_slope": 0.07,
+    "adult_from": 20,
+    "old_age_from": 60,
+    "health_pivot": 60,
+    "mishap_share": 0.12,
+    "bold_risk": 1.1,
+    "wary_risk": 0.9
+  },
+  "illness": {
+    "onset_annual": 0.04,
+    "severity3_share": 0.3,
+    "duration_months": [2, 6],
+    "fatal_by_severity": {"2": 0.05, "3": 0.25},
+    "health_loss": {"2": 20, "3": 35},
+    "names": ["fever", "wasting", "flux", "cough"]
+  },
+  "births": {
+    "monthly": 0.0245,
+    "per_child_decay": 0.75,
+    "min_gap_months": 15,
+    "childbirth_death": 0.012,
+    "fertile_span_years": 28
+  },
+  "court": {
+    "exit_after_years": 9,
+    "claimant_stay_until": 32,
+    "seek_monthly": 0.04,
+    "marry_min_offset": {"female": 2, "male": 4},
+    "max_age_gap_years": 15,
+    "marry_span_years": 29,
+    "lowborn_after_years": 5,
+    "lowborn_monthly": 0.2,
+    "demesne_cap": {"hold": 0, "march": 3, "crown": 5},
+    "claims_per_succession": 1
+  }
+}

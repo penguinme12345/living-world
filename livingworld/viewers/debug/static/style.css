@@ -41,3 +41,26 @@ table.kv td:first-child { color: var(--muted); width: 38%; }
 pre { background: #15171b; padding: 6px; overflow: auto; max-height: 180px; margin: 4px 0; }
 a { color: var(--link); cursor: pointer; }
 ul.recent { padding-left: 16px; margin: 4px 0; }
+
+#nav { float: right; } #nav a { margin-left: 8px; }
+#side { overflow-y: auto; }
+#inspect { max-height: 62vh; overflow-y: auto; }
+.sub { margin: 8px 0; } .subhead { color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: .04em; margin-bottom: 2px; }
+.pagehead { margin-bottom: 4px; } .pagelinks { margin: 4px 0; }
+.ref .follow { font-size: 10px; margin-left: 3px; color: var(--muted); }
+.ref.actor { margin-left: 6px; font-size: 11px; background: #2a2f38; padding: 0 5px; border-radius: 8px; }
+.chip { display: inline-block; background: #2a2f38; border-radius: 8px; padding: 0 7px; margin: 1px 3px 1px 0; }
+.flag { color: var(--bad); font-size: 11px; }
+.bar { display: inline-block; position: relative; width: 120px; height: 13px; background: #15171b; border: 1px solid var(--line); vertical-align: middle; }
+.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #4a7a52; } .bar.unrest .fill { background: #b5533f; } .bar.health .fill { background: #5a8f9a; }
+.bar .bartext { position: relative; font-size: 10px; padding-left: 4px; }
+.aprow { display: flex; gap: 8px; align-items: center; } .aplabel { width: 5.5em; color: var(--muted); }
+.pos { color: #7cc48a; } .neg { color: var(--bad); }
+#follow-banner { background: #2a2f38; padding: 3px 8px; margin: 4px 0; border-radius: 4px; }
+.treewrap { overflow: auto; max-height: 340px; border: 1px solid var(--line); background: #15171b; }
+svg.tree .tl { stroke: #6b7280; stroke-width: 1.2; } svg.tree .tl.marriage { stroke: #d9a441; stroke-dasharray: 3 2; }
+svg.tree .tr { fill: #232830; stroke: #556; stroke-width: 2; } svg.tree .tr.f { fill: #2d2530; }
+svg.tree .tn { cursor: pointer; } svg.tree .tn.dead { opacity: .55; } svg.tree .tn.married-in .tr { stroke-dasharray: 3 2; fill: #262626; }
+svg.tree text { fill: var(--text); font-size: 11px; } svg.tree .tyears { fill: var(--muted); font-size: 10px; } svg.tree .tmark { fill: var(--accent); }
+.titletree details { margin-left: 12px; } .titletree .tleaf { margin-left: 28px; } .titlerow { display: inline; }
+ol.chronicle { padding-left: 18px; } ol.chronicle li { margin: 2px 0; }

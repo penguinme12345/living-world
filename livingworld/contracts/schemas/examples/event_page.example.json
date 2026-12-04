@@ -189,9 +189,59 @@
       "turn": 14,
       "type": "scheme.started",
       "visibility": "secret"
+    },
+    {
+      "actors": [
+        {
+          "id": 0,
+          "kind": "house",
+          "role": "house"
+        },
+        {
+          "id": 1,
+          "kind": "house",
+          "role": "previous_house"
+        },
+        {
+          "id": 2,
+          "kind": "character",
+          "role": "character"
+        }
+      ],
+      "caused_by": [],
+      "date": {
+        "month": 9,
+        "year": 2
+      },
+      "details": {
+        "character": 2,
+        "from": 1,
+        "house": 0,
+        "members": [
+          3,
+          4
+        ]
+      },
+      "id": 7,
+      "place": {
+        "id": 0,
+        "kind": "province"
+      },
+      "schema_version": 1,
+      "summary": {
+        "key": "house.line_moved",
+        "params": {
+          "count": 2
+        }
+      },
+      "system": "succession",
+      "text": "Corin Vell brought 2 of the line of House Orrin into House Vell.",
+      "turn": 20,
+      "type": "house.line_moved",
+      "visibility": "public"
     }
   ],
-  "next_after_id": 6,
+  "next_after_id": 7,
   "schema_version": 1,
   "world_id": "seed-11-0f3a9c2e"
 }

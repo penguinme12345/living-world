@@ -37,12 +37,17 @@ from pathlib import Path
 from typing import Any
 
 from livingworld.contracts import (
+    CHARACTER_VIEW_SCHEMA,
+    CHRONICLE_PAGE_SCHEMA,
     ENTITY_KINDS,
     EVENT_SCHEMA_VERSION,
     EVENT_TYPE_PATTERN,
+    FAMILY_TREE_SCHEMA,
+    HOUSE_VIEW_SCHEMA,
     MAP_SNAPSHOT_SCHEMA,
     MAX_SAFE_INT,
     NO_PROVINCE,
+    PEOPLE_SCHEMA_VERSION,
     QUALITY_REPORT_SCHEMA,
     QUALITY_REPORT_SCHEMA_VERSION,
     STATE_SNAPSHOT_SCHEMA,
@@ -52,13 +57,20 @@ from livingworld.contracts import (
     WORLD_SCHEMA_VERSION,
     ActorRef,
     Border,
+    CharacterBrief,
+    CharacterView,
+    ChronicleLine,
+    ChroniclePage,
     ContractError,
     EntityRef,
     EventPage,
     EventRecord,
+    FamilyTree,
     GameDate,
+    HouseView,
     MapSnapshot,
     Metric,
+    OpinionView,
     Point,
     ProvinceInfo,
     ProvinceState,
@@ -68,9 +80,11 @@ from livingworld.contracts import (
     ReportSummary,
     RunInfo,
     SeedValue,
+    SkillView,
     StateSnapshot,
     Summary,
     TargetBand,
+    TitleView,
     WorldInfo,
     dumps,
 )
@@ -153,6 +167,10 @@ EXAMPLE_REALMS = ("Crown of Vell", "Crown of Tasse")
 
 
 def _example_names(kind: str, id_: int) -> str | None:
+    if kind == "house":
+        return ("House Vell", "House Orrin")[id_] if 0 <= id_ < 2 else None
+    if kind == "character":
+        return {2: "Corin Vell"}.get(id_)
     table = {"province": EXAMPLE_PROVINCES, "realm": EXAMPLE_REALMS}.get(kind, ())
     return table[id_] if 0 <= id_ < len(table) else None
 
@@ -229,8 +247,22 @@ def example_event_page() -> EventPage:
             summary=Summary(key="scheme.started.murder", params={}),
             visibility="secret",
         ),
+        ev(
+            7,
+            20,
+            type="house.line_moved",
+            system="succession",
+            actors=[
+                ActorRef(kind="house", id=0, role="house"),
+                ActorRef(kind="house", id=1, role="previous_house"),
+                ActorRef(kind="character", id=2, role="character"),
+            ],
+            place=EntityRef(kind="province", id=0),
+            details={"house": 0, "character": 2, "members": [3, 4], "from": 1},
+            summary=Summary(key="house.line_moved", params={"count": 2}),
+        ),
     ]
-    return EventPage(world_id=EXAMPLE_WORLD, events=events, next_after_id=6)
+    return EventPage(world_id=EXAMPLE_WORLD, events=events, next_after_id=7)
 
 
 def example_world_info() -> WorldInfo:
@@ -308,8 +340,26 @@ def example_state_snapshot() -> StateSnapshot:
         date=GameDate.from_turn(15, first_year=EXAMPLE_FIRST_YEAR),
         last_event_id=6,
         provinces=[
-            ProvinceState(id=0, owner=0, development=5),
-            ProvinceState(id=1, owner=0, development=3),
+            ProvinceState(
+                id=0,
+                owner=0,
+                development=5,
+                holder=0,
+                march=None,
+                crown=2,
+                population=1800,
+                unrest=0.1,
+            ),
+            ProvinceState(
+                id=1,
+                owner=0,
+                development=3,
+                holder=1,
+                march=None,
+                crown=2,
+                population=900,
+                unrest=0.35,
+            ),
             ProvinceState(id=2, owner=None, development=2),
         ],
         realms=[
@@ -320,8 +370,102 @@ def example_state_snapshot() -> StateSnapshot:
                 capital=0,
                 province_count=2,
                 founded_turn=0,
+                title=2,
+                ruler=0,
+                house=0,
+                law="eldest",
             ),
         ],
+        titles=example_titles(),
+    )
+
+
+def example_titles() -> list[TitleView]:
+    names = {"character:0": "Aldric Vell", "character:1": "Dara Orrin", "title:2": "Crown of Vell"}
+    common = dict(de_jure_liege=2, realm=0, law="eldest", regent=None, claimants=[], names=names)
+    return [
+        TitleView(id=0, tier="hold", name="Hold of Vell", province=0, holder=0,
+                  holder_since_turn=0, liege=2, **common),
+        TitleView(id=1, tier="hold", name="Hold of Orrin", province=1, holder=1,
+                  holder_since_turn=0, liege=2, **{**common, "claimants": [0]}),
+        TitleView(id=2, tier="crown", name="Crown of Vell", province=None, holder=0,
+                  holder_since_turn=0, liege=None, **{**common, "de_jure_liege": None}),
+    ]  # fmt: skip
+
+
+EXAMPLE_PEOPLE_NAMES = {
+    "character:0": "Aldric Vell",
+    "character:1": "Bera",
+    "character:2": "Corin Vell",
+    "house:0": "House Vell",
+    "title:2": "Crown of Vell",
+}
+
+
+def example_character_view() -> CharacterView:
+    return CharacterView(
+        id=2, name="Corin", sex="male", house=0, culture="river", origin="born",
+        birth_turn=-400, birth_date=GameDate.from_turn(-400, first_year=EXAMPLE_FIRST_YEAR),
+        death_turn=None, death_date=None, death_cause=None, alive=True, in_court=True, age=33,
+        health=82, illness=None, fertility=0.8, traits=["steadfast", "warm"], father=0, mother=1,
+        spouse=None, former_spouses=[], children=[], titles=[2], primary_title=2, liege=None,
+        regent=None, wards=[], claims=[], epithet=None, names=EXAMPLE_PEOPLE_NAMES,
+        opinions=[
+            OpinionView(
+                toward=0, value=-30, reason="passed_over", reason_text="passed over", since_turn=3,
+                half_life_years=10.0, event_id=3,
+            )
+        ],
+        aptitudes={"voice": 9, "steel": 12, "ledger": 7, "shadow": 3, "lore": 11},
+        species="human", evolution_stage=0, supernatural_traits=[], essence=10.0,
+        # Nothing grants skills before Step 4; the sample shows the record shape.
+        skills=[
+            SkillView(id="example_skill", tier=1, name="Example skill", theme="example",
+                      acquired_turn=0, cause_event=None)
+        ],
+    )  # fmt: skip
+
+
+def example_house_view() -> HouseView:
+    return HouseView(
+        id=0, name="Vell", founder=0, parent_house=None, seat=0, origin="genesis",
+        founded_turn=0, founding_event=2, head=2, living_members=3, total_members=5,
+        extinct_turn=None, offshoots=[1], titles=[2], names=EXAMPLE_PEOPLE_NAMES,
+    )  # fmt: skip
+
+
+def example_family_tree() -> FamilyTree:
+    def brief(id_: int, name: str, sex: str, born: int, **kw: Any) -> CharacterBrief:
+        fields: dict[str, Any] = dict(
+            house=0, death_turn=None, father=None, mother=None, spouse=None, primary_title=None
+        )
+        fields.update(kw)
+        return CharacterBrief(id=id_, name=name, sex=sex, birth_turn=born, **fields)
+
+    return FamilyTree(
+        world_id=EXAMPLE_WORLD, focus=2, house=0, truncated=False,
+        members=[
+            brief(0, "Aldric", "male", -700, spouse=1, death_turn=-10),
+            brief(1, "Bera", "female", -650, house=None, spouse=0, death_turn=-20),
+            brief(2, "Corin", "male", -400, father=0, mother=1, primary_title=2),
+        ],
+        names=EXAMPLE_PEOPLE_NAMES,
+    )  # fmt: skip
+
+
+def example_chronicle_page() -> ChroniclePage:
+    return ChroniclePage(
+        world_id=EXAMPLE_WORLD,
+        house=0,
+        lines=[
+            ChronicleLine(
+                event_id=4,
+                turn=15,
+                date=GameDate.from_turn(15, first_year=EXAMPLE_FIRST_YEAR),
+                text="Edda was born to Fenna and Corin.",
+            )
+        ],
+        next_after_id=None,
     )
 
 
@@ -370,6 +514,14 @@ CONSTS: dict[tuple[type, str], Any] = {
     (StateSnapshot, "schema_version"): WORLD_SCHEMA_VERSION,
     (Raster, "encoding"): "base64-le",
     (RunStatus, "schema_version"): RUN_STATUS_SCHEMA_VERSION,
+    (CharacterView, "schema"): CHARACTER_VIEW_SCHEMA,
+    (CharacterView, "schema_version"): PEOPLE_SCHEMA_VERSION,
+    (HouseView, "schema"): HOUSE_VIEW_SCHEMA,
+    (HouseView, "schema_version"): PEOPLE_SCHEMA_VERSION,
+    (FamilyTree, "schema"): FAMILY_TREE_SCHEMA,
+    (FamilyTree, "schema_version"): PEOPLE_SCHEMA_VERSION,
+    (ChroniclePage, "schema"): CHRONICLE_PAGE_SCHEMA,
+    (ChroniclePage, "schema_version"): PEOPLE_SCHEMA_VERSION,
 }
 
 #: Open string sets per (type, field): listed as examples, never enforced.
@@ -590,6 +742,31 @@ ROOT_TYPES: tuple[RootType, ...] = (
         "Living World run status",
         "Where a live run is and how fast it goes (debug viewer `/api/status`).",
         example_run_status,
+    ),
+    RootType(
+        CharacterView, "character_view", PEOPLE_SCHEMA_VERSION,
+        "Living World character view",
+        "One character: vitals, species and fantasy slots, aptitudes, kin, titles, opinions. "
+        "`names` maps \"kind:id\" to a display name for every id the view mentions.",
+        example_character_view,
+    ),
+    RootType(
+        HouseView, "house_view", PEOPLE_SCHEMA_VERSION,
+        "Living World house view",
+        "One house: founder, parent house, seat, head, offshoots and titles held.",
+        example_house_view,
+    ),
+    RootType(
+        FamilyTree, "family_tree", PEOPLE_SCHEMA_VERSION,
+        "Living World family tree",
+        "Characters around a focus, with their parent and spouse links; the viewer lays it out.",
+        example_family_tree,
+    ),
+    RootType(
+        ChroniclePage, "chronicle_page", PEOPLE_SCHEMA_VERSION,
+        "Living World chronicle page",
+        "One house's chronicle: rendered event lines, oldest first, paged by event id.",
+        example_chronicle_page,
     ),
 )  # fmt: skip
 

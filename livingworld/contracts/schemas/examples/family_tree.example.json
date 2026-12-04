@@ -1,0 +1,59 @@
+{
+  "focus": 2,
+  "house": 0,
+  "members": [
+    {
+      "birth_turn": -700,
+      "death_turn": -10,
+      "father": null,
+      "house": 0,
+      "id": 0,
+      "in_court": true,
+      "mother": null,
+      "name": "Aldric",
+      "primary_title": null,
+      "sex": "male",
+      "species": "human",
+      "spouse": 1
+    },
+    {
+      "birth_turn": -650,
+      "death_turn": -20,
+      "father": null,
+      "house": null,
+      "id": 1,
+      "in_court": true,
+      "mother": null,
+      "name": "Bera",
+      "primary_title": null,
+      "sex": "female",
+      "species": "human",
+      "spouse": 0
+    },
+    {
+      "birth_turn": -400,
+      "death_turn": null,
+      "father": 0,
+      "house": 0,
+      "id": 2,
+      "in_court": true,
+      "mother": 1,
+      "name": "Corin",
+      "primary_title": 2,
+      "sex": "male",
+      "species": "human",
+      "spouse": null
+    }
+  ],
+  "names": {
+    "character:0": "Aldric Vell",
+    "character:1": "Bera",
+    "character:2": "Corin Vell",
+    "house:0": "House Vell",
+    "title:2": "Crown of Vell"
+  },
+  "schema": "livingworld.family_tree",
+  "schema_version": 1,
+  "truncated": false,
+  "world_id": "seed-11-0f3a9c2e"
+}

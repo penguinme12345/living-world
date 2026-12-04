@@ -12,12 +12,22 @@ import numpy as np
 
 from livingworld.contracts import ActorRef, EntityRef
 from livingworld.engine.events import EventType, TurnContext, register
-from livingworld.engine.reducers import realm_founded
+from livingworld.engine.people import reducers as people_reducers
+from livingworld.engine.rng import rng_for
 
 NAME = "genesis"
 
-register(EventType("world.created", NAME, None, description="The world was generated."))
-register(EventType("realm.founded", NAME, realm_founded, description="A Crown was founded."))
+register(
+    EventType(
+        "world.created", NAME, people_reducers.world_created,
+        description="The world was generated.",
+    )
+)  # fmt: skip
+register(
+    EventType(
+        "realm.founded", NAME, people_reducers.realm_founded, description="A Crown was founded."
+    )
+)  # fmt: skip
 
 
 def _partition(ctx: TurnContext, count: int) -> tuple[list[int], list[int]]:
@@ -70,6 +80,9 @@ def run(ctx: TurnContext) -> None:
     )
     capitals, owner = _partition(ctx, cfg.realm_count)
     crown = cfg.vocabulary["crown"]
+    from livingworld.engine.systems import genesis_people
+
+    plan = genesis_people.plan_titles(world, owner, capitals)
     for r, cap in enumerate(capitals):
         members = [p for p in range(len(owner)) if owner[p] == r]
         ctx.emit(
@@ -78,6 +91,7 @@ def run(ctx: TurnContext) -> None:
             place=EntityRef(kind="province", id=cap),
             details={
                 "realm": r,
+                "title": plan.crown_title(r),
                 "name": f"{crown} of {world.provinces[cap].name}",
                 "tier": "crown",
                 "capital": cap,
@@ -85,6 +99,8 @@ def run(ctx: TurnContext) -> None:
             },
             caused_by=[created],
         )
+    genesis_people.emit_titles(ctx, plan, owner, capitals)
+    genesis_people.populate(ctx, plan, rng_for(cfg.seed, "genesis.people", 0))
 
 
 def _generator_version() -> int:

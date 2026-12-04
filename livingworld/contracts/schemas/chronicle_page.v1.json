@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "ChronicleLine": {
+      "additionalProperties": true,
+      "properties": {
+        "date": {
+          "$ref": "#/$defs/GameDate"
+        },
+        "event_id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "turn": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "date",
+        "event_id",
+        "text",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "GameDate": {
+      "additionalProperties": true,
+      "description": "In-world date. ``month`` is 1..12.",
+      "properties": {
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "year": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "month",
+        "year"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:chronicle_page:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "One house's chronicle: rendered event lines, oldest first, paged by event id. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "house": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "lines": {
+      "items": {
+        "$ref": "#/$defs/ChronicleLine"
+      },
+      "type": "array"
+    },
+    "next_after_id": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema": {
+      "const": "livingworld.chronicle_page",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "house",
+    "world_id"
+  ],
+  "title": "Living World chronicle page",
+  "type": "object"
+}

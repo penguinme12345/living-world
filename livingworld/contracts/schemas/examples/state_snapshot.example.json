@@ -6,33 +6,113 @@
   "last_event_id": 6,
   "provinces": [
     {
+      "crown": 2,
       "development": 5,
+      "holder": 0,
       "id": 0,
-      "owner": 0
+      "march": null,
+      "owner": 0,
+      "population": 1800,
+      "unrest": 0.1
     },
     {
+      "crown": 2,
       "development": 3,
+      "holder": 1,
       "id": 1,
-      "owner": 0
+      "march": null,
+      "owner": 0,
+      "population": 900,
+      "unrest": 0.35
     },
     {
+      "crown": null,
       "development": 2,
+      "holder": null,
       "id": 2,
-      "owner": null
+      "march": null,
+      "owner": null,
+      "population": 0,
+      "unrest": 0.0
     }
   ],
   "realms": [
     {
       "capital": 0,
       "founded_turn": 0,
+      "house": 0,
       "id": 0,
+      "law": "eldest",
       "name": "Crown of Vell",
       "province_count": 2,
-      "tier": "crown"
+      "ruler": 0,
+      "tier": "crown",
+      "title": 2
     }
   ],
   "schema": "livingworld.state_snapshot",
   "schema_version": 1,
+  "titles": [
+    {
+      "claimants": [],
+      "de_jure_liege": 2,
+      "holder": 0,
+      "holder_since_turn": 0,
+      "id": 0,
+      "law": "eldest",
+      "liege": 2,
+      "name": "Hold of Vell",
+      "names": {
+        "character:0": "Aldric Vell",
+        "character:1": "Dara Orrin",
+        "title:2": "Crown of Vell"
+      },
+      "province": 0,
+      "realm": 0,
+      "regent": null,
+      "tier": "hold"
+    },
+    {
+      "claimants": [
+        0
+      ],
+      "de_jure_liege": 2,
+      "holder": 1,
+      "holder_since_turn": 0,
+      "id": 1,
+      "law": "eldest",
+      "liege": 2,
+      "name": "Hold of Orrin",
+      "names": {
+        "character:0": "Aldric Vell",
+        "character:1": "Dara Orrin",
+        "title:2": "Crown of Vell"
+      },
+      "province": 1,
+      "realm": 0,
+      "regent": null,
+      "tier": "hold"
+    },
+    {
+      "claimants": [],
+      "de_jure_liege": null,
+      "holder": 0,
+      "holder_since_turn": 0,
+      "id": 2,
+      "law": "eldest",
+      "liege": null,
+      "name": "Crown of Vell",
+      "names": {
+        "character:0": "Aldric Vell",
+        "character:1": "Dara Orrin",
+        "title:2": "Crown of Vell"
+      },
+      "province": null,
+      "realm": 0,
+      "regent": null,
+      "tier": "crown"
+    }
+  ],
   "turn": 15,
   "world_id": "seed-11-0f3a9c2e"
 }

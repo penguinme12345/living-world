@@ -34,7 +34,11 @@
   <main>
     <section id="map-pane">
       <div class="toolbar">
-        <label><input type="radio" name="mode" value="owner" checked> Owner</label>
+        <label><input type="radio" name="mode" value="owner" checked> <span id="lbl-owner">Crown</span></label>
+        <label><input type="radio" name="mode" value="march"> <span id="lbl-march">March</span></label>
+        <label><input type="radio" name="mode" value="house"> <span id="lbl-house">House</span></label>
+        <label><input type="radio" name="mode" value="population"> Population</label>
+        <label><input type="radio" name="mode" value="unrest"> Unrest</label>
         <label><input type="radio" name="mode" value="terrain"> Terrain</label>
         <label><input type="radio" name="mode" value="development"> Development</label>
         <span id="hover" class="muted"></span>
@@ -44,8 +48,9 @@
     </section>
     <aside id="side">
       <section id="inspect">
-        <h2>Province</h2>
-        <div id="province" class="muted">Click a province on the map.</div>
+        <nav id="nav"><a href="#/houses">Houses</a> <a href="#/titles">Titles</a></nav>
+        <h2 id="panel-title">Province</h2>
+        <div id="panel" class="muted">Click a province on the map.</div>
       </section>
       <section id="event-detail" hidden>
         <h2>Event <button id="close-event" class="link">close</button></h2>
@@ -56,12 +61,15 @@
         <div class="toolbar">
           <input id="filter" placeholder="type prefix, e.g. province." spellcheck="false">
           <label><input type="checkbox" id="only-selected"> selected province</label>
-          <label><input type="checkbox" id="hide-calendar" checked> hide calendar</label>
+          <label><input type="checkbox" id="hide-calendar" checked> hide bookkeeping</label>
         </div>
+        <div id="follow-banner" hidden></div>
         <ol id="feed"></ol>
       </section>
     </aside>
   </main>
+  <script src="/static/tree.js"></script>
+  <script src="/static/people.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

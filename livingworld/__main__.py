@@ -5,6 +5,7 @@
     python -m livingworld run --seed 7 --dir worlds/w7 --years 100   # create, then run
     python -m livingworld info worlds/w7 [--json]
     python -m livingworld events worlds/w7 [--after N] [--limit N] [--type T] [--province P]
+    python -m livingworld chronicle worlds/w7 --house H [--from-year Y] [--limit N]
 
 ``run`` commits events every 12 turns and saves at the end (and every ``--save-every`` years).
 """
@@ -120,6 +121,36 @@ def cmd_events(args: argparse.Namespace) -> int:
     return 0
 
 
+SEASONS = ("spring", "summer", "autumn", "winter")
+
+
+def cmd_chronicle(args: argparse.Namespace) -> int:
+    """One house's history, oldest first: ``[#event_id] year N, season: text``."""
+    with WorldReader.open(args.dir) as reader:
+        view = reader.house(args.house)
+        if view is None:
+            raise ValueError(f"no house {args.house} in {args.dir}")
+        print(f"Chronicle of House {view.name}")
+        after = 0
+        shown = 0
+        while shown < args.limit:
+            page = reader.chronicle(args.house, after, 200)
+            if page is None:
+                break
+            for line in page.lines:
+                if line.date.year < args.from_year:
+                    continue
+                season = SEASONS[(line.date.month - 1) // 3]
+                print(f"[#{line.event_id}] year {line.date.year}, {season}: {line.text}")
+                shown += 1
+                if shown >= args.limit:
+                    break
+            if page.next_after_id is None:
+                break
+            after = page.next_after_id
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m livingworld", description=__doc__.split("\n")[0]
@@ -157,6 +188,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--type", help="event type or prefix, e.g. province. or realm.founded")
     p.add_argument("--province", type=int, help="only events placed in this province id")
     p.set_defaults(func=cmd_events)
+
+    p = sub.add_parser("chronicle", help="the history of one house, oldest first")
+    p.add_argument("dir", type=Path)
+    p.add_argument("--house", type=int, required=True, help="house id")
+    p.add_argument("--from-year", type=int, default=-(10**9), help="skip lines before this year")
+    p.add_argument("--limit", type=int, default=1000, help="most lines to print")
+    p.set_defaults(func=cmd_chronicle)
     return parser
 
 

@@ -24,6 +24,7 @@ from livingworld.contracts import (
 from livingworld.engine.rng import rng_for
 
 if TYPE_CHECKING:
+    from livingworld.engine.knowledge import Knowledge
     from livingworld.engine.state import World
 
 Reducer = Callable[["World", EventRecord], None]
@@ -36,6 +37,7 @@ class EventType:
     reducer: Reducer | None  # None: a record-only event (changes no state)
     bookkeeping: bool = False  # excluded from event_type_max_share
     description: str = ""
+    also: tuple[str, ...] = ()  # other systems allowed to emit this type
 
     @property
     def state_change(self) -> bool:
@@ -92,6 +94,12 @@ class TurnContext:
             self._rng = rng_for(self.world.config.seed, self.system, self.turn)
         return self._rng
 
+    def knowledge(self, observer: int | None = None) -> Knowledge:
+        """What ``observer`` knows. Step 2: the truth; Step 5 swaps in beliefs."""
+        from livingworld.engine.knowledge import TruthKnowledge
+
+        return TruthKnowledge(self.world, self.turn, observer)
+
     def events_this_turn(self, event_type: str) -> list[EventRecord]:
         return list(self._sink.by_type.get(event_type, []))
 
@@ -105,14 +113,21 @@ class TurnContext:
         caused_by: Sequence[int] = (),
         summary_params: Mapping[str, JSONValue] | None = None,
         visibility: str = "public",
+        summary_key: str | None = None,
     ) -> int:
         spec = REGISTRY.get(event_type)
         if spec is None:
             raise KeyError(f"unknown event type {event_type!r}")
-        if spec.system != self.system:
+        if spec.system != self.system and self.system not in spec.also:
             raise PermissionError(
                 f"{event_type!r} belongs to system {spec.system!r}, not {self.system!r}"
             )
+        if (
+            summary_key is not None
+            and summary_key != event_type
+            and not summary_key.startswith(event_type + ".")
+        ):
+            raise ValueError(f"summary key {summary_key!r} must extend {event_type!r}")
         world = self.world
         record = EventRecord(
             id=world.next_event_id,
@@ -124,7 +139,7 @@ class TurnContext:
             place=place,
             details=dict(details or {}),
             caused_by=list(caused_by),
-            summary=Summary(key=event_type, params=dict(summary_params or {})),
+            summary=Summary(key=summary_key or event_type, params=dict(summary_params or {})),
             visibility=visibility,
         )
         if spec.reducer is not None:

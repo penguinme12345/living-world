@@ -29,7 +29,7 @@ def test_status_is_a_run_status(viewer: Any) -> None:
     assert status == 200
     st = RunStatus.from_dict(data)
     assert (st.world_id, st.seed, st.turn, st.state) == ("fake-world", 1, 0, "paused")
-    assert st.last_event_id == 3
+    assert st.last_event_id == 4
     assert st.actual_tps is None
 
 
@@ -54,7 +54,7 @@ def test_events_have_rendered_text_and_page(viewer: Any) -> None:
     assert [e.id for e in page.events] == [1, 2]
     assert page.events[1].text == "Crown of Vell was founded, seated at Vell."
     status, data = viewer.get(f"/api/events?after_id={page.next_after_id}")
-    assert [e["id"] for e in data["events"]] == [3]
+    assert [e["id"] for e in data["events"]] == [3, 4]
 
 
 def test_events_filters(viewer: Any) -> None:
@@ -80,7 +80,11 @@ def test_province_detail_composes_map_state_and_events(viewer: Any) -> None:
     status, data = viewer.get("/api/provinces/1")
     assert status == 200
     assert data["info"]["name"] == "Orrin"
-    assert data["state"] == {"id": 1, "owner": 0, "development": 7}
+    assert {k: data["state"][k] for k in ("id", "owner", "development")} == {
+        "id": 1,
+        "owner": 0,
+        "development": 7,
+    }
     assert data["owner"]["name"] == "Crown of Vell"
     ids = [e["id"] for e in data["recent_events"]]
     assert ids == sorted(ids, reverse=True) and len(ids) == 4

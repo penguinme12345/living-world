@@ -1,0 +1,138 @@
+{
+  "engine_version": "0.0.1",
+  "generated_at": "2026-12-04T00:00:00Z",
+  "metrics": [
+    {
+      "aggregation": "mean_over_seeds",
+      "band_confirmed": false,
+      "description": "What realm_turnover catches.",
+      "detail": {
+        "realms_destroyed": 7,
+        "realms_founded": 9
+      },
+      "gate": true,
+      "how_computed": "How realm_turnover is computed.",
+      "introduced_in_step": "1",
+      "label": "Realm turnover",
+      "name": "realm_turnover",
+      "per_seed": [
+        {
+          "seed": 11,
+          "value": 4.0
+        },
+        {
+          "seed": 12,
+          "value": 5.0
+        }
+      ],
+      "status": "active",
+      "target": {
+        "max": 8.0,
+        "min": 2.0
+      },
+      "unit": "per_century",
+      "value": 4.5,
+      "verdict": "in_band"
+    },
+    {
+      "aggregation": "mean_over_seeds",
+      "band_confirmed": false,
+      "description": "What event_type_max_share catches.",
+      "detail": {
+        "top_type": "war.declared"
+      },
+      "gate": true,
+      "how_computed": "How event_type_max_share is computed.",
+      "introduced_in_step": "1",
+      "label": "Event type max share",
+      "name": "event_type_max_share",
+      "per_seed": [
+        {
+          "seed": 11,
+          "value": 0.5
+        },
+        {
+          "seed": 12,
+          "value": 0.54
+        }
+      ],
+      "status": "active",
+      "target": {
+        "max": 0.35,
+        "min": null
+      },
+      "unit": "fraction",
+      "value": 0.52,
+      "verdict": "high"
+    },
+    {
+      "aggregation": "mean_over_seeds",
+      "band_confirmed": false,
+      "description": "What events_per_year catches.",
+      "detail": {},
+      "gate": false,
+      "how_computed": "How events_per_year is computed.",
+      "introduced_in_step": "1",
+      "label": "Events per year",
+      "name": "events_per_year",
+      "per_seed": [
+        {
+          "seed": 11,
+          "value": 120.5
+        },
+        {
+          "seed": 12,
+          "value": null
+        }
+      ],
+      "status": "active",
+      "target": null,
+      "unit": "count",
+      "value": 118.25,
+      "verdict": "no_band"
+    },
+    {
+      "aggregation": "mean_over_seeds",
+      "band_confirmed": false,
+      "description": "What belief_gap catches.",
+      "detail": {},
+      "gate": true,
+      "how_computed": "How belief_gap is computed.",
+      "introduced_in_step": "4",
+      "label": "Belief gap",
+      "name": "belief_gap",
+      "per_seed": [],
+      "status": "pending",
+      "target": {
+        "max": 0.3,
+        "min": 0.05
+      },
+      "unit": "fraction",
+      "value": null,
+      "verdict": "no_value"
+    }
+  ],
+  "notes": [
+    "Example document for viewer developers; values are illustrative."
+  ],
+  "run": {
+    "config_hash": null,
+    "git_commit": null,
+    "seeds": [
+      11,
+      12
+    ],
+    "turns_per_year": 12,
+    "years": 300
+  },
+  "schema": "livingworld.quality_report",
+  "schema_version": 1,
+  "summary": {
+    "in_band": 1,
+    "no_band": 1,
+    "no_value": 0,
+    "out_of_band": 1,
+    "overall": "fail",
+    "pending": 1
+  }
+}

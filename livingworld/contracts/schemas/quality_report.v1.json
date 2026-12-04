@@ -1,0 +1,307 @@
+{
+  "$defs": {
+    "Metric": {
+      "additionalProperties": true,
+      "description": "Definition and result of one metric.",
+      "properties": {
+        "aggregation": {
+          "type": "string"
+        },
+        "band_confirmed": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "detail": {
+          "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+          "type": "object"
+        },
+        "gate": {
+          "type": "boolean"
+        },
+        "how_computed": {
+          "type": "string"
+        },
+        "introduced_in_step": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "per_seed": {
+          "items": {
+            "$ref": "#/$defs/SeedValue"
+          },
+          "type": "array"
+        },
+        "status": {
+          "description": "Open set: values written today are active, pending. Readers must show unknown values as-is.",
+          "examples": [
+            "active",
+            "pending"
+          ],
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TargetBand"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verdict": {
+          "description": "Open set: values written today are in_band, low, high, no_band, no_value. Readers must show unknown values as-is.",
+          "examples": [
+            "in_band",
+            "low",
+            "high",
+            "no_band",
+            "no_value"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "aggregation",
+        "band_confirmed",
+        "description",
+        "gate",
+        "how_computed",
+        "introduced_in_step",
+        "label",
+        "name",
+        "status",
+        "unit",
+        "verdict"
+      ],
+      "type": "object"
+    },
+    "ReportSummary": {
+      "additionalProperties": true,
+      "properties": {
+        "in_band": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "no_band": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "no_value": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "out_of_band": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "overall": {
+          "description": "Open set: values written today are pass, fail, incomplete. Readers must show unknown values as-is.",
+          "examples": [
+            "pass",
+            "fail",
+            "incomplete"
+          ],
+          "type": "string"
+        },
+        "pending": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "in_band",
+        "no_band",
+        "no_value",
+        "out_of_band",
+        "overall",
+        "pending"
+      ],
+      "type": "object"
+    },
+    "RunInfo": {
+      "additionalProperties": true,
+      "properties": {
+        "config_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "git_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seeds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "turns_per_year": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "years": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seeds",
+        "turns_per_year",
+        "years"
+      ],
+      "type": "object"
+    },
+    "SeedValue": {
+      "additionalProperties": true,
+      "properties": {
+        "seed": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "seed",
+        "value"
+      ],
+      "type": "object"
+    },
+    "TargetBand": {
+      "additionalProperties": true,
+      "description": "Inclusive band. ``None`` on a side means unbounded on that side.",
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:quality_report:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "World-quality report written by `python -m livingworld.metrics`. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "engine_version": {
+      "type": "string"
+    },
+    "generated_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/Metric"
+      },
+      "type": "array"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "run": {
+      "$ref": "#/$defs/RunInfo"
+    },
+    "schema": {
+      "const": "livingworld.quality_report",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "summary": {
+      "$ref": "#/$defs/ReportSummary"
+    }
+  },
+  "required": [
+    "engine_version",
+    "metrics",
+    "run",
+    "schema",
+    "schema_version",
+    "summary"
+  ],
+  "title": "Living World world-quality report",
+  "type": "object"
+}

@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      # setup-uv publishes no moving major tag (v10); pin the exact release.
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install (no viewer extra, on purpose)
+        run: uv sync --locked --group dev
+      - name: Lint
+        run: uv run ruff check .
+      - name: Format
+        run: uv run ruff format --check .
+      - name: Boundary check
+        run: uv run python -m tools.check_boundaries
+      - name: Schemas up to date
+        run: uv run python -m tools.export_schemas --check
+      - name: Tests
+        run: uv run pytest -q
+      - name: Write quality report stub
+        run: uv run python -m livingworld.metrics --out out/quality-report.json
+      - name: Validate quality report stub
+        run: uv run python -m livingworld.metrics --validate out/quality-report.json

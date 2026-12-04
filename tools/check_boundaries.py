@@ -5,14 +5,17 @@ functions, ``if TYPE_CHECKING:`` blocks and try/except are all seen. Rules (defa
 
 * every module under ``livingworld/`` except ``livingworld/viewers/`` (including
   ``livingworld/__init__.py`` and any new top-level module): no graphics / GUI / web-server
-  libraries and never ``livingworld.viewers``.
-* ``engine`` and ``minds`` additionally (determinism from seed): no stdlib ``random``/``secrets``,
-  no wall-clock or entropy calls (``time.time``, ``datetime.now``, ``os.urandom``,
-  ``uuid.uuid4`` ...), no star-imports from ``time``/``random``/``numpy.random``, and no numpy
-  global RNG: only ``default_rng(<seed>)``, ``Generator``, ``SeedSequence`` and the bit generators
-  may be used from ``numpy.random``.
+  libraries, no stdlib servers (``http.server``, ``socketserver``, ``wsgiref``) and never
+  ``livingworld.viewers``.
+* ``engine``, ``eventlog``, ``metrics``, ``minds`` and ``contracts``: never ``livingworld.api``
+  (the api sits on top of the engine, never underneath it).
+* ``engine``, ``minds`` and ``api`` additionally (determinism from seed): no stdlib
+  ``random``/``secrets``, no wall-clock or entropy calls (``time.time``, ``datetime.now``,
+  ``os.urandom``, ``uuid.uuid4`` ...), no star-imports from ``time``/``random``/``numpy.random``,
+  and no numpy global RNG: only ``default_rng(<seed>)``, ``Generator``, ``SeedSequence`` and the
+  bit generators may be used from ``numpy.random``.
 * ``contracts``: stdlib only, and from livingworld only ``livingworld.contracts``.
-* ``viewers``: from livingworld only ``livingworld.contracts``.
+* ``viewers``: from livingworld only ``livingworld.contracts`` and ``livingworld.api``.
 
 Usage: ``python -m tools.check_boundaries [ROOT]`` (ROOT defaults to the repo root). Exit 1 on
 any violation. Limitation: dynamic imports are only seen when the module name is a string literal.
@@ -46,6 +49,15 @@ GRAPHICS_AND_SERVER: frozenset[str] = frozenset(
     }
 )  # fmt: skip
 
+#: Stdlib server modules (full dotted prefixes) that only viewers may import.
+STDLIB_SERVERS: tuple[str, ...] = ("http.server", "socketserver", "wsgiref")
+
+#: Subpackages that may not import ``livingworld.api``.
+BELOW_API = frozenset({"engine", "eventlog", "metrics", "minds", "contracts"})
+
+#: What viewers may import from livingworld.
+VIEWER_ALLOWED = ("contracts", "api", "viewers")
+
 #: Whole modules the engine may not import (unseeded randomness).
 NONDETERMINISTIC_MODULES: frozenset[str] = frozenset({"random", "secrets"})
 
@@ -70,7 +82,7 @@ NUMPY_RANDOM_ALLOWED: frozenset[str] = frozenset(
 NO_STAR_IMPORT: frozenset[str] = frozenset({"time", "random", "numpy.random"})
 
 #: Subpackages held to the determinism rules.
-DETERMINISTIC_PACKAGES = ("engine", "minds")
+DETERMINISTIC_PACKAGES = ("engine", "minds", "api")
 #: The only subpackage allowed graphics / server libraries.
 VIEWERS = "viewers"
 STDLIB = frozenset(sys.stdlib_module_names)
@@ -80,8 +92,9 @@ STDLIB = frozenset(sys.stdlib_module_names)
 class Violation:
     path: str  # posix path relative to the scanned root
     lineno: int
-    rule: str  # graphics-lib | viewer-import | nondeterminism | contracts-non-stdlib |
-    #            contracts-internal-import | viewer-internal-import | syntax-error
+    rule: str  # graphics-lib | server-lib | viewer-import | api-import | nondeterminism |
+    #            contracts-non-stdlib | contracts-internal-import | viewer-internal-import |
+    #            syntax-error
     module: str
     message: str
 
@@ -258,8 +271,12 @@ def check_file(path: Path, root: Path) -> list[Violation]:
         if sub != VIEWERS:
             if _top(name) in GRAPHICS_AND_SERVER:
                 add(lineno, "graphics-lib", name, f"{where} must stay headless")
+            if any(_is_under(name, srv) for srv in STDLIB_SERVERS):
+                add(lineno, "server-lib", name, f"{where} must stay headless (servers: viewers)")
             if _is_under(name, f"{PACKAGE}.viewers"):
                 add(lineno, "viewer-import", name, f"{where} may not import viewers")
+        if sub in BELOW_API and _is_under(name, f"{PACKAGE}.api"):
+            add(lineno, "api-import", name, f"{where} sits below the api and may not import it")
         if deterministic:
             if _top(name) in NONDETERMINISTIC_MODULES:
                 add(lineno, "nondeterminism", name, "use the system's seeded RNG (D-04)")
@@ -276,10 +293,9 @@ def check_file(path: Path, root: Path) -> list[Violation]:
             sub == VIEWERS
             and own
             and name != PACKAGE
-            and not _is_under(name, f"{PACKAGE}.contracts")
-            and not _is_under(name, f"{PACKAGE}.viewers")
+            and not any(_is_under(name, f"{PACKAGE}.{ok}") for ok in VIEWER_ALLOWED)
         ):
-            add(lineno, "viewer-internal-import", name, "viewers may import only contracts")
+            add(lineno, "viewer-internal-import", name, "viewers may import only contracts, api")
 
     if deterministic:
         for node in ast.walk(tree):

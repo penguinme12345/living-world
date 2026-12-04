@@ -1,0 +1,24 @@
+{
+  "config_hash": "0f3a9c2e5b7d",
+  "date": {
+    "month": 4,
+    "year": 2
+  },
+  "engine_version": "0.1.0",
+  "first_year": 1,
+  "generator_version": 1,
+  "last_event_id": 6,
+  "map_hash": "9be1c0aa",
+  "province_count": 3,
+  "realm_count": 2,
+  "schema": "livingworld.world_info",
+  "schema_version": 1,
+  "seed": 11,
+  "turn": 15,
+  "turns_per_year": 12,
+  "vocabulary": {
+    "crown": "Crown",
+    "currency": "marks"
+  },
+  "world_id": "seed-11-0f3a9c2e"
+}

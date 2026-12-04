@@ -1,0 +1,16 @@
+{
+  "actual_tps": 11.8,
+  "date": {
+    "month": 4,
+    "year": 2
+  },
+  "error": null,
+  "ff_remaining": 0,
+  "last_event_id": 6,
+  "schema_version": 1,
+  "seed": 11,
+  "state": "running",
+  "target_tps": 12.0,
+  "turn": 15,
+  "world_id": "seed-11-0f3a9c2e"
+}

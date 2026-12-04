@@ -86,6 +86,24 @@ BAD = [
     ("viewers/a.py", "from livingworld.engine import world\n", "viewer-internal-import", 1),
     ("viewers/a.py", "from livingworld import engine\n", "viewer-internal-import", 1),
     ("viewers/a.py", "from ..eventlog import store\n", "viewer-internal-import", 1),
+    ("viewers/a.py", "from livingworld.engine.loop import Simulation\n",
+     "viewer-internal-import", 1),
+    # stdlib servers live in viewers only (full dotted prefix)
+    ("api/a.py", "import http.server\n", "server-lib", 1),
+    ("api/a.py", "from http.server import ThreadingHTTPServer\n", "server-lib", 1),
+    ("api/a.py", "from http import server\n", "server-lib", 1),
+    ("engine/a.py", "import socketserver\n", "server-lib", 1),
+    ("eventlog/a.py", "from wsgiref.simple_server import make_server\n", "server-lib", 1),
+    ("__main__.py", "import http.server\n", "server-lib", 1),
+    # the api sits above engine / eventlog / metrics / minds / contracts
+    ("engine/a.py", "from livingworld.api import LiveSession\n", "api-import", 1),
+    ("engine/sub/a.py", "from ...api import live\n", "api-import", 1),
+    ("eventlog/a.py", "import livingworld.api\n", "api-import", 1),
+    ("metrics/a.py", "from livingworld import api\n", "api-import", 1),
+    ("minds/a.py", "from livingworld.api.reader import WorldReader\n", "api-import", 1),
+    # the api is deterministic too (no wall clock)
+    ("api/a.py", "import time\nt = time.time()\n", "nondeterminism", 2),
+    ("api/a.py", "from datetime import datetime\nnow = datetime.now()\n", "nondeterminism", 2),
     # broken files are never skipped silently
     ("engine/a.py", "def broken(:\n", "syntax-error", 1),
 ]  # fmt: skip
@@ -123,6 +141,13 @@ GOOD = [
                        "from .b import x\nfrom livingworld.contracts import y\n"),
     ("viewers/a.py", "import pygame\nfrom livingworld.contracts import QualityReport\n"
                      "from livingworld.viewers import util\n"),
+    ("viewers/a.py", "from livingworld.api import LiveSession, WorldReader\n"
+                     "import livingworld.api.live\nfrom http.server import ThreadingHTTPServer\n"
+                     "import socketserver\nimport threading\n"),
+    ("api/a.py", "from livingworld.engine import Simulation\nfrom livingworld.eventlog import x\n"
+                 "import http.client\nimport os\nst = os.stat('f')\n"),
+    ("__main__.py", "from livingworld.api import WorldReader\nimport time\nt = time.time()\n"),
+    ("engine/a.py", "import http\nfrom http import HTTPStatus\n"),
 ]  # fmt: skip
 
 

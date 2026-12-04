@@ -43,7 +43,7 @@ def test_game_date_from_turn() -> None:
 
 def test_defaults_and_round_trip() -> None:
     e = ev()
-    assert e.visibility == "public" and e.schema_version == 0
+    assert e.visibility == "public" and e.schema_version == 1 and e.text is None
     page = EventPage(world_id="seed-42", events=[ev(1, caused_by=[]), e], next_after_id=None)
     again = EventPage.from_json(page.to_json())
     assert again == page
@@ -53,7 +53,7 @@ def test_defaults_and_round_trip() -> None:
 
 def test_minimal_record_from_dict_uses_defaults() -> None:
     e = EventRecord.from_dict(
-        {"schema_version": 0, "id": 1, "turn": 0, "date": {"year": 1, "month": 1},
+        {"schema_version": 1, "id": 1, "turn": 0, "date": {"year": 1, "month": 1},
          "type": "world.created", "system": "worldgen", "new_key": True}
     )  # fmt: skip
     assert e.actors == [] and e.place is None and e.caused_by == [] and e.summary is None
@@ -72,7 +72,7 @@ def test_minimal_record_from_dict_uses_defaults() -> None:
         ({"details": {"x": np.float32(1.0)}}, "details.x"),
         ({"details": {"tags": {"a"}}}, "details.tags"),
         ({"place": {"kind": "province", "id": 3}}, "place"),
-        ({"schema_version": 1}, "schema_version"),
+        ({"schema_version": 0}, "schema_version"),
     ],
 )
 def test_record_rejects(kw: dict, fragment: str) -> None:  # type: ignore[type-arg]
@@ -119,3 +119,16 @@ def test_page_next_after_id_must_not_be_before_last_event() -> None:
         EventPage(world_id="w", events=events, next_after_id=1)
     with pytest.raises(ContractError, match="next_after_id"):
         EventPage(world_id="w", events=[], next_after_id=-1)
+
+
+def test_text_is_optional_read_time_field() -> None:
+    e = ev()
+    assert e.to_dict()["text"] is None
+    with_text = e.with_text("Varreth had a poor harvest.")
+    assert with_text.text == "Varreth had a poor harvest." and e.text is None
+    assert EventRecord.from_dict(with_text.to_dict()) == with_text
+    d = e.to_dict()
+    del d["text"]  # older writers omit it
+    assert EventRecord.from_dict(d).text is None
+    with pytest.raises(ContractError, match="text"):
+        ev(text=3)

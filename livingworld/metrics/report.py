@@ -1,7 +1,8 @@
 """Build, write and validate world-quality reports.
 
 The report format itself lives in :mod:`livingworld.contracts.quality` so viewers can read it
-without importing the engine. Step 0 only produces the empty report: every metric pending.
+without importing the engine. :func:`build_empty_report` is the no-run report (no values);
+:mod:`livingworld.metrics.harness` builds real ones.
 """
 
 from __future__ import annotations
@@ -38,10 +39,10 @@ def build_report(
 
 
 def build_empty_report(*, generated_at: str | None = None) -> QualityReport:
-    """Every registered metric, no values: what Step 0 can honestly report."""
+    """Every registered metric, no values (nothing was run)."""
     return build_report(
         generated_at=generated_at,
-        notes=["Step 0 stub: no simulation exists yet, so every metric is pending."],
+        notes=["Empty report: nothing was run, so no metric has a value. Use 'run'."],
     )
 
 

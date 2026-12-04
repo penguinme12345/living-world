@@ -1,0 +1,238 @@
+{
+  "$defs": {
+    "Border": {
+      "additionalProperties": true,
+      "description": "A shared border between provinces ``a < b``; ``length`` in cell edges.",
+      "properties": {
+        "a": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "b": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "length": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "river_crossing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "length",
+        "river_crossing"
+      ],
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": true,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "ProvinceInfo": {
+      "additionalProperties": true,
+      "description": "Static facts about a province (they never change after worldgen).",
+      "properties": {
+        "area_cells": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "centroid": {
+          "$ref": "#/$defs/Point"
+        },
+        "coastal": {
+          "type": "boolean"
+        },
+        "culture": {
+          "type": "string"
+        },
+        "elevation": {
+          "type": "number"
+        },
+        "fertility": {
+          "type": "number"
+        },
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "lake": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "neighbours": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "river": {
+          "type": "boolean"
+        },
+        "seat": {
+          "$ref": "#/$defs/Point"
+        },
+        "terrain": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "area_cells",
+        "centroid",
+        "coastal",
+        "culture",
+        "elevation",
+        "fertility",
+        "id",
+        "lake",
+        "name",
+        "river",
+        "seat",
+        "terrain"
+      ],
+      "type": "object"
+    },
+    "Raster": {
+      "additionalProperties": true,
+      "description": "A ``width`` x ``height`` grid of unsigned ints, row-major, little-endian, base64.",
+      "properties": {
+        "data": {
+          "type": "string"
+        },
+        "dtype": {
+          "description": "Open set: values written today are u8, u16. Readers must show unknown values as-is.",
+          "examples": [
+            "u8",
+            "u16"
+          ],
+          "type": "string"
+        },
+        "encoding": {
+          "const": "base64-le",
+          "type": "string"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "data",
+        "dtype",
+        "encoding",
+        "height",
+        "width"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:map_snapshot:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Static map: base64 little-endian rasters (province_ids 65535 = none) and provinces. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "borders": {
+      "items": {
+        "$ref": "#/$defs/Border"
+      },
+      "type": "array"
+    },
+    "height": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "map_hash": {
+      "type": "string"
+    },
+    "province_ids": {
+      "$ref": "#/$defs/Raster"
+    },
+    "provinces": {
+      "items": {
+        "$ref": "#/$defs/ProvinceInfo"
+      },
+      "type": "array"
+    },
+    "rivers": {
+      "$ref": "#/$defs/Raster"
+    },
+    "schema": {
+      "const": "livingworld.map_snapshot",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "terrain": {
+      "$ref": "#/$defs/Raster"
+    },
+    "terrain_legend": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "water": {
+      "$ref": "#/$defs/Raster"
+    },
+    "width": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "borders",
+    "height",
+    "map_hash",
+    "province_ids",
+    "provinces",
+    "rivers",
+    "schema",
+    "schema_version",
+    "terrain",
+    "terrain_legend",
+    "water",
+    "width",
+    "world_id"
+  ],
+  "title": "Living World map snapshot",
+  "type": "object"
+}

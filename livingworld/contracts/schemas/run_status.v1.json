@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "GameDate": {
+      "additionalProperties": true,
+      "description": "In-world date. ``month`` is 1..12.",
+      "properties": {
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "year": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "month",
+        "year"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:run_status:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Where a live run is and how fast it is going.",
+  "properties": {
+    "actual_tps": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "date": {
+      "$ref": "#/$defs/GameDate"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ff_remaining": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "last_event_id": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "seed": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "state": {
+      "description": "Open set: values written today are paused, running, fast_forward, error. Readers must show unknown values as-is.",
+      "examples": [
+        "paused",
+        "running",
+        "fast_forward",
+        "error"
+      ],
+      "type": "string"
+    },
+    "target_tps": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "turn": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "date",
+    "schema_version",
+    "seed",
+    "state",
+    "turn",
+    "world_id"
+  ],
+  "title": "Living World run status",
+  "type": "object"
+}

@@ -1,2 +1,6 @@
-"""Event log: the objective truth (D-03). Step 1 adds the SQLite store and ``emit()``.
-Records handed to viewers use ``livingworld.contracts.events``. No rendering imports."""
+"""Event log: the objective truth (D-03). ``EventStore`` is the SQLite store; records are
+``livingworld.contracts`` types. No rendering imports."""
+
+from livingworld.eventlog.store import EVENTLOG_SCHEMA_VERSION, EventStore, EventStoreError
+
+__all__ = ["EVENTLOG_SCHEMA_VERSION", "EventStore", "EventStoreError"]

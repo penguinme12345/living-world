@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Living World - debug viewer</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header id="bar">
+    <strong>Living World</strong>
+    <span id="world" class="muted"></span>
+    <span id="date" class="date">-</span>
+    <span id="run-state" class="pill">-</span>
+    <span id="tps" class="muted"></span>
+    <span class="spacer"></span>
+    <button id="btn-play" title="Play / pause (space)">Play</button>
+    <button id="btn-step" title="Advance one month">Step 1</button>
+    <button id="btn-step12" title="Advance one year">Step 12</button>
+    <label>Speed
+      <select id="speed">
+        <option value="1">1 /s</option>
+        <option value="4">4 /s</option>
+        <option value="12">12 /s</option>
+        <option value="60">60 /s</option>
+        <option value="max">max</option>
+      </select>
+    </label>
+    <button id="btn-ff10" title="Run 10 years flat out, then pause">+10 y</button>
+    <button id="btn-ff50" title="Run 50 years flat out, then pause">+50 y</button>
+    <button id="btn-save" title="Save the world (only for worlds with a directory)">Save</button>
+  </header>
+  <div id="error" hidden></div>
+  <main>
+    <section id="map-pane">
+      <div class="toolbar">
+        <label><input type="radio" name="mode" value="owner" checked> Owner</label>
+        <label><input type="radio" name="mode" value="terrain"> Terrain</label>
+        <label><input type="radio" name="mode" value="development"> Development</label>
+        <span id="hover" class="muted"></span>
+      </div>
+      <canvas id="map" width="10" height="10"></canvas>
+      <div id="realms"></div>
+    </section>
+    <aside id="side">
+      <section id="inspect">
+        <h2>Province</h2>
+        <div id="province" class="muted">Click a province on the map.</div>
+      </section>
+      <section id="event-detail" hidden>
+        <h2>Event <button id="close-event" class="link">close</button></h2>
+        <div id="event"></div>
+      </section>
+      <section id="feed-pane">
+        <h2>Events <span id="feed-count" class="muted"></span></h2>
+        <div class="toolbar">
+          <input id="filter" placeholder="type prefix, e.g. province." spellcheck="false">
+          <label><input type="checkbox" id="only-selected"> selected province</label>
+          <label><input type="checkbox" id="hide-calendar" checked> hide calendar</label>
+        </div>
+        <ol id="feed"></ol>
+      </section>
+    </aside>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -18,12 +18,17 @@ Schemas are derived from the contract dataclasses, so they cannot silently drift
 
 The example documents are built here in code and dumped canonically (sorted keys, 2-space indent,
 LF line endings), so they always re-dump byte-identically through the contract types.
+
+Superseded schema versions are kept forever: a ``<stem>.vN.json`` whose stem is a current root
+type and whose N is below the current version is never deleted and ``--check`` ignores it, so
+old files stay readable by anyone pinned to them.
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import re
 import sys
 import types
 import typing
@@ -35,26 +40,42 @@ from livingworld.contracts import (
     ENTITY_KINDS,
     EVENT_SCHEMA_VERSION,
     EVENT_TYPE_PATTERN,
+    MAP_SNAPSHOT_SCHEMA,
     MAX_SAFE_INT,
+    NO_PROVINCE,
     QUALITY_REPORT_SCHEMA,
     QUALITY_REPORT_SCHEMA_VERSION,
+    STATE_SNAPSHOT_SCHEMA,
     VERDICTS,
     VISIBILITIES,
+    WORLD_INFO_SCHEMA,
+    WORLD_SCHEMA_VERSION,
     ActorRef,
+    Border,
     ContractError,
     EntityRef,
     EventPage,
     EventRecord,
     GameDate,
+    MapSnapshot,
     Metric,
+    Point,
+    ProvinceInfo,
+    ProvinceState,
     QualityReport,
+    Raster,
+    RealmView,
     ReportSummary,
     RunInfo,
     SeedValue,
+    StateSnapshot,
     Summary,
     TargetBand,
+    WorldInfo,
     dumps,
 )
+from livingworld.contracts.run import RUN_STATES, RUN_STATUS_SCHEMA_VERSION, RunStatus
+from livingworld.contracts.summaries import render_summary, templates_document
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_DIR = REPO_ROOT / "livingworld" / "contracts" / "schemas"
@@ -125,75 +146,198 @@ def example_quality_report() -> QualityReport:
     )
 
 
+EXAMPLE_WORLD = "seed-11-0f3a9c2e"
+EXAMPLE_FIRST_YEAR = 1
+EXAMPLE_PROVINCES = ("Vell", "Orrin", "Tasse")
+EXAMPLE_REALMS = ("Crown of Vell", "Crown of Tasse")
+
+
+def _example_names(kind: str, id_: int) -> str | None:
+    table = {"province": EXAMPLE_PROVINCES, "realm": EXAMPLE_REALMS}.get(kind, ())
+    return table[id_] if 0 <= id_ < len(table) else None
+
+
 def example_event_page() -> EventPage:
-    """A page of events covering refs, causal chains, secrets and optional fields left empty."""
+    """Step 1 catalogue events plus one future secret event; ``text`` filled as the api does."""
 
     def ev(id_: int, turn: int, **kw: Any) -> EventRecord:
-        return EventRecord(id=id_, turn=turn, date=GameDate.from_turn(turn, first_year=400), **kw)
+        record = EventRecord(
+            id=id_, turn=turn, date=GameDate.from_turn(turn, first_year=EXAMPLE_FIRST_YEAR), **kw
+        )
+        return record.with_text(render_summary(record, _example_names))
 
+    owner = [ActorRef(kind="realm", id=0, role="owner")]
+    orrin = EntityRef(kind="province", id=1)
     events = [
         ev(
             1,
             0,
             type="world.created",
-            system="worldgen",
-            actors=[ActorRef(kind="world", id=0, role="subject")],
-            details={"seed": 11, "provinces": 212},
-            summary=Summary(key="world.created", params={"provinces": 212}),
+            system="genesis",
+            details={"seed": 11, "provinces": 3, "width": 4, "height": 3},
+            summary=Summary(key="world.created", params={}),
         ),
         ev(
-            40,
-            25,
+            2,
+            0,
+            type="realm.founded",
+            system="genesis",
+            actors=[ActorRef(kind="realm", id=0, role="subject")],
+            place=EntityRef(kind="province", id=0),
+            details={"realm": 0, "tier": "crown", "capital": 0, "provinces": [0, 1]},
+            caused_by=[1],
+            summary=Summary(key="realm.founded", params={"realm": 0}),
+        ),
+        ev(
+            3,
+            8,
+            type="province.harvest",
+            system="harvest",
+            actors=owner,
+            place=orrin,
+            details={"quality": "failed"},
+            summary=Summary(key="province.harvest", params={}),
+        ),
+        ev(
+            4,
+            8,
+            type="province.development_changed",
+            system="development",
+            actors=owner,
+            place=orrin,
+            details={"from": 4, "to": 3, "reason": "failed_harvest"},
+            caused_by=[3],
+            summary=Summary(key="province.development_changed", params={}),
+        ),
+        ev(
+            5,
+            12,
+            type="calendar.year_began",
+            system="calendar",
+            details={"year": 2},
+            summary=None,
+        ),
+        ev(
+            6,
+            14,
             type="scheme.started",
             system="intrigue",
-            actors=[
-                ActorRef(kind="character", id=17, role="plotter"),
-                ActorRef(kind="character", id=4, role="target"),
-            ],
-            place=EntityRef(kind="province", id=88),
-            details={"scheme": {"kind": "scheme", "id": 3}, "method": "poison"},
-            summary=Summary(
-                key="scheme.started.murder",
-                params={
-                    "plotter": {"kind": "character", "id": 17, "name": "Edric Vael"},
-                    "target": {"kind": "character", "id": 4, "name": "Queen Isolde"},
-                },
-            ),
+            actors=[ActorRef(kind="character", id=17, role="plotter")],
+            place=orrin,
+            details={"method": "poison"},
+            caused_by=[4],
+            summary=Summary(key="scheme.started.murder", params={}),
             visibility="secret",
         ),
-        ev(
-            57,
-            31,
-            type="character.death",
-            system="intrigue",
-            actors=[
-                ActorRef(kind="character", id=4, role="subject"),
-                ActorRef(kind="character", id=17, role="killer"),
-            ],
-            place=EntityRef(kind="province", id=88),
-            details={"cause": "poison", "age": 47},
-            caused_by=[40],
-            summary=Summary(
-                key="character.death.poison",
-                params={"character": {"kind": "character", "id": 4, "name": "Queen Isolde"}},
-            ),
-        ),
-        ev(
-            58,
-            31,
-            type="title.succession",
-            system="succession",
-            actors=[
-                ActorRef(kind="title", id=2, role="title"),
-                ActorRef(kind="character", id=9, role="heir"),
-            ],
-            details={"law": "eldest_child", "regency": False},
-            caused_by=[57],
-            summary=None,
-            visibility="public",
-        ),
     ]
-    return EventPage(world_id="example-world", events=events, next_after_id=58)
+    return EventPage(world_id=EXAMPLE_WORLD, events=events, next_after_id=6)
+
+
+def example_world_info() -> WorldInfo:
+    return WorldInfo(
+        world_id=EXAMPLE_WORLD,
+        seed=11,
+        engine_version="0.1.0",
+        generator_version=1,
+        config_hash="0f3a9c2e5b7d",
+        map_hash="9be1c0aa",
+        first_year=EXAMPLE_FIRST_YEAR,
+        turns_per_year=12,
+        turn=15,
+        date=GameDate.from_turn(15, first_year=EXAMPLE_FIRST_YEAR),
+        last_event_id=6,
+        province_count=3,
+        realm_count=2,
+        vocabulary={"crown": "Crown", "currency": "marks"},
+    )
+
+
+def example_map_snapshot() -> MapSnapshot:
+    """A 4 x 3 map: sea on the left, three provinces, one unclaimed islet cell."""
+    n = NO_PROVINCE
+    ids = [n, 0, 0, 1,
+           n, 0, 1, 1,
+           n, 2, 2, n]  # fmt: skip
+    water = [1, 0, 0, 0,
+             1, 0, 0, 0,
+             1, 0, 0, 0]  # fmt: skip
+    terrain = [0, 2, 2, 3,
+               0, 2, 4, 3,
+               0, 2, 2, 5]  # fmt: skip
+
+    def info(i: int, coastal: bool, nbrs: list[int], cells: int) -> ProvinceInfo:
+        return ProvinceInfo(
+            id=i,
+            name=EXAMPLE_PROVINCES[i],
+            culture="river",
+            terrain="plains",
+            fertility=0.625,
+            elevation=0.25,
+            coastal=coastal,
+            river=i == 1,
+            lake=False,
+            area_cells=cells,
+            seat=Point(x=1.5, y=0.5 + i),
+            centroid=Point(x=1.75, y=0.75 + i),
+            neighbours=nbrs,
+        )
+
+    return MapSnapshot(
+        world_id=EXAMPLE_WORLD,
+        map_hash="9be1c0aa",
+        width=4,
+        height=3,
+        terrain_legend=["sea", "lake", "plains", "forest", "hills", "mountains"],
+        terrain=Raster.from_values(4, 3, "u8", terrain),
+        province_ids=Raster.from_values(4, 3, "u16", ids),
+        water=Raster.from_values(4, 3, "u8", water),
+        rivers=Raster.from_values(4, 3, "u8", [0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0]),
+        provinces=[info(0, True, [1, 2], 3), info(1, False, [0, 2], 3), info(2, True, [0, 1], 2)],
+        borders=[
+            Border(a=0, b=1, length=2, river_crossing=True),
+            Border(a=0, b=2, length=2, river_crossing=False),
+            Border(a=1, b=2, length=1, river_crossing=False),
+        ],
+    )
+
+
+def example_state_snapshot() -> StateSnapshot:
+    return StateSnapshot(
+        world_id=EXAMPLE_WORLD,
+        turn=15,
+        date=GameDate.from_turn(15, first_year=EXAMPLE_FIRST_YEAR),
+        last_event_id=6,
+        provinces=[
+            ProvinceState(id=0, owner=0, development=5),
+            ProvinceState(id=1, owner=0, development=3),
+            ProvinceState(id=2, owner=None, development=2),
+        ],
+        realms=[
+            RealmView(
+                id=0,
+                name=EXAMPLE_REALMS[0],
+                tier="crown",
+                capital=0,
+                province_count=2,
+                founded_turn=0,
+            ),
+        ],
+    )
+
+
+def example_run_status() -> RunStatus:
+    return RunStatus(
+        world_id=EXAMPLE_WORLD,
+        seed=11,
+        turn=15,
+        date=GameDate.from_turn(15, first_year=EXAMPLE_FIRST_YEAR),
+        state="running",
+        target_tps=12.0,
+        actual_tps=11.8,
+        last_event_id=6,
+        ff_remaining=0,
+        error=None,
+    )
 
 
 # --------------------------------------------------------------------------------------------
@@ -208,6 +352,8 @@ INT_RANGES: dict[tuple[type, str], IntRange] = {
     (EventRecord, "turn"): (0, MAX_SAFE_INT),
     (EventRecord, "caused_by"): (0, MAX_SAFE_INT),
     (GameDate, "month"): (1, 12),
+    (RunStatus, "turn"): (0, MAX_SAFE_INT),
+    (RunStatus, "ff_remaining"): (0, MAX_SAFE_INT),
 }
 
 #: Constant values per (type, field).
@@ -216,6 +362,14 @@ CONSTS: dict[tuple[type, str], Any] = {
     (QualityReport, "schema_version"): QUALITY_REPORT_SCHEMA_VERSION,
     (EventRecord, "schema_version"): EVENT_SCHEMA_VERSION,
     (EventPage, "schema_version"): EVENT_SCHEMA_VERSION,
+    (WorldInfo, "schema"): WORLD_INFO_SCHEMA,
+    (WorldInfo, "schema_version"): WORLD_SCHEMA_VERSION,
+    (MapSnapshot, "schema"): MAP_SNAPSHOT_SCHEMA,
+    (MapSnapshot, "schema_version"): WORLD_SCHEMA_VERSION,
+    (StateSnapshot, "schema"): STATE_SNAPSHOT_SCHEMA,
+    (StateSnapshot, "schema_version"): WORLD_SCHEMA_VERSION,
+    (Raster, "encoding"): "base64-le",
+    (RunStatus, "schema_version"): RUN_STATUS_SCHEMA_VERSION,
 }
 
 #: Open string sets per (type, field): listed as examples, never enforced.
@@ -226,6 +380,8 @@ OPEN_VALUES: dict[tuple[type, str], tuple[str, ...]] = {
     (EventRecord, "visibility"): VISIBILITIES,
     (EntityRef, "kind"): ENTITY_KINDS,
     (ActorRef, "kind"): ENTITY_KINDS,
+    (Raster, "dtype"): ("u8", "u16"),
+    (RunStatus, "state"): RUN_STATES,
 }
 
 #: String patterns per (type, field).
@@ -365,40 +521,101 @@ def _root_schema(cls: type, schema_id: str, title: str, description: str) -> dic
     }
 
 
+RULES = (
+    "Readers ignore unknown properties; enum-like strings are open; adding an optional "
+    "property does not bump schema_version."
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class RootType:
+    """A top-level document type: its schema file and (optionally) its example file."""
+
+    cls: type
+    stem: str
+    version: int
+    title: str
+    description: str
+    example: Callable[[], Any] | None
+
+    @property
+    def schema_file(self) -> str:
+        return f"{self.stem}.v{self.version}.json"
+
+    @property
+    def example_file(self) -> str | None:
+        return None if self.example is None else f"{self.stem}.example.json"
+
+
+ROOT_TYPES: tuple[RootType, ...] = (
+    RootType(
+        QualityReport, "quality_report", QUALITY_REPORT_SCHEMA_VERSION,
+        "Living World world-quality report",
+        "World-quality report written by `python -m livingworld.metrics`.",
+        example_quality_report,
+    ),
+    RootType(
+        EventRecord, "event_record", EVENT_SCHEMA_VERSION,
+        "Living World event record",
+        "One event of the objective event log (D-03). `text` is rendered on read, never stored.",
+        None,
+    ),
+    RootType(
+        EventPage, "event_page", EVENT_SCHEMA_VERSION,
+        "Living World event page",
+        "A batch of events handed to a viewer: file dump, API page or stream message.",
+        example_event_page,
+    ),
+    RootType(
+        WorldInfo, "world_info", WORLD_SCHEMA_VERSION,
+        "Living World world info",
+        "Identity and progress of one world.",
+        example_world_info,
+    ),
+    RootType(
+        MapSnapshot, "map_snapshot", WORLD_SCHEMA_VERSION,
+        "Living World map snapshot",
+        "Static map: base64 little-endian rasters (province_ids 65535 = none) and provinces.",
+        example_map_snapshot,
+    ),
+    RootType(
+        StateSnapshot, "state_snapshot", WORLD_SCHEMA_VERSION,
+        "Living World state snapshot",
+        "Live province owners and development, and realms. Realm colours are derived by viewers "
+        "from the realm id: hue = (id * 0.6180339887) mod 1.",
+        example_state_snapshot,
+    ),
+    RootType(
+        RunStatus, "run_status", RUN_STATUS_SCHEMA_VERSION,
+        "Living World run status",
+        "Where a live run is and how fast it goes (debug viewer `/api/status`).",
+        example_run_status,
+    ),
+)  # fmt: skip
+
+SUMMARY_TEMPLATES_FILE = "summary_templates.json"
+
+
 def build_schemas() -> dict[str, dict[str, Any]]:
     """File name -> JSON Schema document, generated from the contract types."""
-    _collect_samples(example_quality_report(), example_event_page())
-    rules = (
-        "Readers ignore unknown properties; enum-like strings are open; adding an optional "
-        "property does not bump schema_version."
-    )
+    _collect_samples(*(root.example() for root in ROOT_TYPES if root.example is not None))
     return {
-        f"quality_report.v{QUALITY_REPORT_SCHEMA_VERSION}.json": _root_schema(
-            QualityReport,
-            f"urn:livingworld:schema:quality_report:v{QUALITY_REPORT_SCHEMA_VERSION}",
-            "Living World world-quality report",
-            "World-quality report written by `python -m livingworld.metrics`. " + rules,
-        ),
-        f"event_record.v{EVENT_SCHEMA_VERSION}.json": _root_schema(
-            EventRecord,
-            f"urn:livingworld:schema:event_record:v{EVENT_SCHEMA_VERSION}",
-            "Living World event record (DRAFT, frozen at Step 1)",
-            "One event of the objective event log (D-03). " + rules,
-        ),
-        f"event_page.v{EVENT_SCHEMA_VERSION}.json": _root_schema(
-            EventPage,
-            f"urn:livingworld:schema:event_page:v{EVENT_SCHEMA_VERSION}",
-            "Living World event page (DRAFT, frozen at Step 1)",
-            "A batch of events handed to a viewer: file dump, API page or stream message. " + rules,
-        ),
+        root.schema_file: _root_schema(
+            root.cls,
+            f"urn:livingworld:schema:{root.stem}:v{root.version}",
+            root.title,
+            f"{root.description} {RULES}",
+        )
+        for root in ROOT_TYPES
     }
 
 
 def build_examples() -> dict[str, dict[str, Any]]:
     """File name (under examples/) -> example document."""
     return {
-        "quality_report.example.json": example_quality_report().to_dict(),
-        "event_page.example.json": example_event_page().to_dict(),
+        root.example_file: root.example().to_dict()
+        for root in ROOT_TYPES
+        if root.example is not None and root.example_file is not None
     }
 
 
@@ -409,8 +626,28 @@ def render(doc: dict[str, Any]) -> str:
 
 def expected_files() -> dict[Path, str]:
     files = {SCHEMA_DIR / name: render(doc) for name, doc in build_schemas().items()}
+    files[SCHEMA_DIR / SUMMARY_TEMPLATES_FILE] = render(templates_document())
     files.update({EXAMPLES_DIR / name: render(doc) for name, doc in build_examples().items()})
     return files
+
+
+_VERSIONED = re.compile(r"^(?P<stem>[a-z0-9_]+)\.v(?P<version>[0-9]+)\.json$")
+
+
+def is_superseded(path: Path) -> bool:
+    """True for an older version of a current root schema (kept, never regenerated)."""
+    if path.parent != SCHEMA_DIR:
+        return False
+    m = _VERSIONED.match(path.name)
+    if m is None:
+        return False
+    current = {root.stem: root.version for root in ROOT_TYPES}
+    stem, version = m.group("stem"), int(m.group("version"))
+    return stem in current and version < current[stem]
+
+
+def superseded_files() -> list[Path]:
+    return sorted(p for p in SCHEMA_DIR.glob("*.json") if is_superseded(p))
 
 
 def _stale(expected: dict[Path, str]) -> list[Path]:
@@ -422,7 +659,11 @@ def _stale(expected: dict[Path, str]) -> list[Path]:
     known = set(expected)
     for directory in (SCHEMA_DIR, EXAMPLES_DIR):
         if directory.is_dir():
-            stale.extend(p for p in sorted(directory.glob("*.json")) if p not in known)
+            stale.extend(
+                p
+                for p in sorted(directory.glob("*.json"))
+                if p not in known and not is_superseded(p)
+            )
     return stale
 
 

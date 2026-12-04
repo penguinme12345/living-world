@@ -16,15 +16,29 @@ reasoning noted under each metric. Expect to retune after the first real runs.
 ## Commands
 
 ```
-uv run python -m livingworld.metrics                 # write out/quality-report.json
+uv run python -m livingworld.metrics run --seeds 5 --years 50 --out out/   # measure seeds 1..5
+uv run python -m livingworld.metrics run --seed-list 3,9,27 --years 300     # explicit seeds
+uv run python -m livingworld.metrics run --set width=320 --set height=200   # config overrides
+uv run python -m livingworld.metrics                 # empty report (no values) to out/
 uv run python -m livingworld.metrics --out PATH      # write elsewhere
 uv run python -m livingworld.metrics --generated-at none   # omit the timestamp
 uv run python -m livingworld.metrics --validate [PATH]     # check a report file
 uv run python -m livingworld.metrics --list          # print the registry
 ```
 
-In Step 0 there is nothing to measure, so the command writes a valid report where every metric
-is `pending`. Step 1 adds `--seeds` and `--years` once the headless harness exists.
+`run` (Step 1, `livingworld/metrics/harness.py`) generates and runs each seed headless in
+memory, prints one line per seed and writes the report; `--out DIR/` writes
+`DIR/quality-report.json`. It exits 1 if an active gate metric is out of band. Per seed it:
+
+1. times a `--years` run (events committed every 12 turns; worldgen not timed), counts events by
+   type and replays the log through the reducers (must reproduce the live state hash);
+2. runs the first 120 turns twice more, chaining after every turn the state hash and the
+   canonical JSON of that turn's events; both chains and map hashes must be equal;
+3. saves a third run at turn 37, reopens it and continues to turn 120; state hash and event-log
+   digest must equal the unbroken chain's.
+
+Without `run` the command writes a valid report with no values: Step 1 metrics are `active`
+with verdict `no_value`, the rest `pending`.
 
 ## File format (schema_version 1)
 
@@ -67,21 +81,23 @@ Units, aggregations and statuses are open strings: viewers show unknown values a
   - otherwise `incomplete` if any gate metric is still pending, any active gate metric is
     `no_value` (or has an unrecognised verdict), or there are no active gate metrics at all;
   - otherwise `pass`.
-- So the Step 0 stub (every metric pending) says `incomplete`, and so will every report until
-  the last gate metric in the registry becomes active.
+- So every report says `incomplete` (or `fail`) until the last gate metric in the registry
+  becomes active; in Step 1 a healthy run is `incomplete` with every active gate `in_band`.
 
 ## Aggregations
 
 `mean_over_seeds`, `max_over_seeds` (worst seed for "must stay below" metrics),
 `min_over_seeds` (worst seed for "must stay above" metrics), `fraction_of_seeds` (share of seeds
-where something happened), `all_seeds` (1 only if every seed passes).
+where something happened), `all_seeds` (1 only if every seed passes; for a banded count such
+as `province_count`, the seed furthest outside the band, or closest to an edge when all are
+inside).
 
 ## Step 1: world skeleton
 ### `determinism_replay_match`
 
 **Same seed replays identically.** Catches hidden nondeterminism (D-04).
 
-- How computed: Per seed: run twice, hash world state after each of the first 100 turns; 1 if all hashes match, else 0. Also 1 only if save/load/continue matches an unbroken run. Headline: minimum over seeds.
+- How computed: Per seed: run twice in memory, chaining the state hash and the events of each of the first 120 turns; 1 if both chains and map hashes match, the event log replayed through the reducers reproduces the live state hash, and save at turn 37 / reload / continue to turn 120 matches the unbroken run; else 0. Headline: minimum over seeds. `detail.failures` names what broke per seed; `detail.chain_heads` lists the final chain link per seed.
 - Unit: `fraction`; aggregation: `all_seeds`; introduced in step 1; gate metric: yes
 - Proposed band: min 1, max 1
 - Why: Not negotiable: D-04 says a seed replays exactly. Anything below 1 is a bug.
@@ -89,18 +105,40 @@ where something happened), `all_seeds` (1 only if every seed passes).
 
 **Headless speed.** Catches the engine becoming too slow for long runs and evolution.
 
-- How computed: Simulated monthly turns divided by wall-clock seconds of the headless loop (excluding worldgen and report writing). Headline: slowest seed. Step 4 relaxes the floor to 30.
-- Unit: `turns_per_second`; aggregation: `min_over_seeds`; introduced in step 1; gate metric: yes
+- How computed: Simulated monthly turns divided by wall-clock seconds (perf_counter) of the headless loop, events committed every 12 turns, excluding worldgen and report writing. Headline: slowest seed. Step 4 relaxes the floor to 30.
+- Unit: `turns_per_second`; aggregation: `min_over_seeds`; introduced in step 1; gate metric: no (measured from Step 1, gating from Step 2)
 - Proposed band: min 50, no upper bound
 - Why: Step 2 gate asks for 50 turns/s headless (300 years = 3,600 turns, about 72 s per seed, so 20 seeds fit in a coffee break). Step 4 relaxes it to about 30 once beliefs exist.
 ### `event_type_max_share`
 
 **Largest event-type share.** Catches one system dominating the world (the old CivSim was 88% war).
 
-- How computed: Per seed: count events by type over the whole run; largest count divided by total. Whether bookkeeping types are excluded is decided in Step 1. detail.top_type names the type. Headline: worst seed.
-- Unit: `share`; aggregation: `max_over_seeds`; introduced in step 1; gate metric: yes
+- How computed: Per seed: count events by type over the whole run, excluding bookkeeping types (`calendar.*`, listed in `detail.excluded_types`); largest count divided by the rest. `detail.top_type` names the type. Headline: worst seed.
+- Unit: `share`; aggregation: `max_over_seeds`; introduced in step 1; gate metric: no (measured from Step 1, gating from Step 3)
 - Proposed band: no lower bound, max 0.35
-- Why: The old CivSim spent 88% of civ-turns at war. 35% still lets one routine type lead (births and deaths are naturally common) without one system drowning the rest. Whether pure bookkeeping types count is decided in Step 1.
+- Why: The old CivSim spent 88% of civ-turns at war. 35% still lets one routine type lead (births and deaths are naturally common) without one system drowning the rest. Step 1 decided: bookkeeping (calendar) types are excluded, and
+  the metric does not gate until Step 3, because Step 1 has only harvests and development
+  changes (harvests are about 60% of the rest).
+### `province_count`
+
+**Provinces on the map.** Catches worldgen producing too coarse or too fragmented a map.
+
+- How computed: Per seed: provinces generated with the default config (target 200; worldgen
+  retries until the count is within 0.75x..1.5x of the target). Headline: the seed furthest
+  outside the band, or the one closest to an edge when all are inside. `detail` has min and max.
+- Unit: `count`; aggregation: `all_seeds`; introduced in step 1; gate metric: yes
+- Proposed band: min 150, max 300
+- Why: Step 1 decision: about 200 provinces on a 240x160 grid, enough for a dozen realms of 15-25
+  provinces without the map turning into noise.
+### `events_per_year`
+
+**Events per year.** Informational: how busy the log is; `detail.by_type` splits it by type.
+
+- How computed: All logged events (genesis included) divided by years simulated. Mean over
+  seeds.
+- Unit: `count_per_year`; aggregation: `mean_over_seeds`; introduced in step 1; gate metric: no
+- Proposed band: none (informational)
+- Why: Watches log growth and storage cost; later steps may give it a band.
 
 ## Step 2: people and houses
 ### `reign_length_mean`

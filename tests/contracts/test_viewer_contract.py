@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from livingworld.contracts import (
+    EVENT_SCHEMA_VERSION,
     MAX_SAFE_INT,
     VERDICTS,
     ActorRef,
@@ -137,19 +138,19 @@ def test_event_reader_ignores_unknown_fields_at_every_level() -> None:
     data = page_dict()
     counter = [0]
     _inject_unknown(data, counter)
-    # page, every event, date, actors, place and summary of each event
-    assert counter[0] == 1 + 4 + 4 + 7 + 2 + 3
+    # page, 6 events, 6 dates, 4 actors, 4 places, 5 summaries
+    assert counter[0] == 1 + 6 + 6 + 4 + 4 + 5
     assert EventPage.from_dict(data) == example_event_page()
 
 
 def test_future_optional_event_fields_are_tolerated() -> None:
-    """The add-later fields of the contract (known_by, importance, tags, effects) don't break v0."""
+    """The add-later fields (known_by, importance, tags, effects) don't break the frozen v1."""
     data = page_dict()["events"][2]
     data.update(
         known_by=[{"kind": "character", "id": 17}],
         importance=0.93,
         tags=["betrayal"],
-        effects=[58],
+        effects=[4],
     )
     assert EventRecord.from_dict(data) == example_event_page().events[2]
 
@@ -188,8 +189,8 @@ def test_unknown_event_enum_values_are_kept_as_is() -> None:
         "mythology",
         "rumoured",
     )
-    assert event.actors[0] == ActorRef(kind="dragon", id=4, role="awakener")
-    assert event.place == EntityRef(kind="lair", id=88)
+    assert event.actors[0] == ActorRef(kind="dragon", id=0, role="awakener")
+    assert event.place == EntityRef(kind="lair", id=1)
     assert dumps(event.to_dict()) == dumps(data)
 
 
@@ -209,7 +210,7 @@ def test_report_with_other_major_version_or_schema_is_rejected(mutate: Any, matc
 
 def test_event_with_other_major_version_is_rejected() -> None:
     data = page_dict()
-    data["events"][0]["schema_version"] = 1
+    data["events"][0]["schema_version"] = EVENT_SCHEMA_VERSION + 1
     with pytest.raises(ContractError, match="schema_version"):
         EventPage.from_dict(data)
 
@@ -370,6 +371,7 @@ def test_example_events_are_self_consistent() -> None:
     assert {e.visibility for e in page.events} >= {"public", "secret"}
     assert any(e.place is None for e in page.events)
     assert any(e.summary is None for e in page.events)
+    assert all(e.text for e in page.events), "the api fills text on read"
 
 
 def test_inputs_are_not_mutated_by_reading() -> None:

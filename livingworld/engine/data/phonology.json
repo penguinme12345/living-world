@@ -1,0 +1,27 @@
+{
+  "_doc": "Phonotactic templates for place names. Each world assigns templates to culture groups and perturbs weights from its seed. Invented for Living World; not taken from any game.",
+  "river": {
+    "onsets": ["l", "m", "n", "v", "r", "th", "s", "el", "al", "w", ""],
+    "vowels": ["a", "e", "i", "o", "ae", "ia", "ei"],
+    "codas": ["n", "l", "th", "r", "nn", "s", ""],
+    "endings": ["wen", "ra", "lin", "ith", "mere", "dell", "ane"]
+  },
+  "upland": {
+    "onsets": ["k", "g", "d", "dr", "gr", "kh", "t", "br", "st", "h"],
+    "vowels": ["a", "o", "u", "au", "e"],
+    "codas": ["k", "rk", "g", "n", "d", "rn", "st", "ld"],
+    "endings": ["hold", "crag", "dun", "gard", "tor", "rok", "mund"]
+  },
+  "coastal": {
+    "onsets": ["s", "sh", "z", "ss", "c", "f", "ph", "sal", "esh"],
+    "vowels": ["e", "i", "a", "y", "ea", "io"],
+    "codas": ["s", "sh", "th", "n", "x", "z", ""],
+    "endings": ["salt", "port", "sey", "wick", "shore", "esse", "ith"]
+  },
+  "marsh": {
+    "onsets": ["b", "m", "w", "f", "h", "bl", "gw", "p", "fen"],
+    "vowels": ["o", "u", "e", "oo", "ou", "a"],
+    "codas": ["m", "b", "ck", "l", "rr", "g", ""],
+    "endings": ["mire", "bog", "sop", "well", "low", "ham", "by"]
+  }
+}

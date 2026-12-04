@@ -1,0 +1,809 @@
+"""Debug viewer server: a local HTTP page over a live world (Step 1, D-09, D-10).
+
+Threads:
+
+* **Sim thread** (``Runtime``): creates the session, advances it (play / pause / speed /
+  fast-forward / step) and runs *every* session call. The session is single-threaded and owns a
+  SQLite connection, so nothing else may touch it.
+* **HTTP threads** (``ThreadingHTTPServer``): parse requests and hand work to the sim thread with
+  :meth:`Runtime.call`, then serialise the contract objects they get back.
+
+Only ``livingworld.contracts`` (and, in ``__main__``, ``livingworld.api``) are imported from the
+project. The engine never learns that a viewer exists; wall-clock time is measured here.
+"""
+
+from __future__ import annotations
+
+import collections
+import importlib.resources
+import json
+import math
+import queue
+import sys
+import threading
+import time
+import traceback
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import Future
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Protocol, TypeVar
+from urllib.parse import parse_qs, urlsplit
+
+from livingworld.contracts import (
+    EntityRef,
+    EventPage,
+    EventRecord,
+    GameDate,
+    MapSnapshot,
+    StateSnapshot,
+    WorldInfo,
+    dumps,
+)
+from livingworld.contracts.run import RunStatus
+from livingworld.contracts.summaries import render_summary
+
+T = TypeVar("T")
+
+DEFAULT_PORT = 8765
+DEFAULT_TPS = 4.0
+MAX_EVENTS_LIMIT = 500
+DEFAULT_EVENTS_LIMIT = 200
+MAX_STEP_TURNS = 1200
+MAX_FAST_FORWARD_TURNS = 12 * 1000
+RECENT_EVENTS = 20
+CALL_TIMEOUT = 60.0
+MAX_BODY_BYTES = 64 * 1024
+TPS_WINDOW = 2.0
+STATIC_FILES = {
+    "index.html": "text/html; charset=utf-8",
+    "app.js": "text/javascript; charset=utf-8",
+    "style.css": "text/css; charset=utf-8",
+}
+
+
+class Session(Protocol):
+    """What the server needs from ``livingworld.api.LiveSession``."""
+
+    def info(self) -> WorldInfo: ...
+    def map(self) -> MapSnapshot: ...
+    def state(self) -> StateSnapshot: ...
+    def events(
+        self,
+        after_id: int = 0,
+        limit: int = 500,
+        *,
+        types: Sequence[str] | None = None,
+        type_prefix: str | None = None,
+        place: EntityRef | None = None,
+        actor: EntityRef | None = None,
+    ) -> EventPage: ...
+    def event(self, id: int) -> EventRecord | None: ...
+    def advance(self, turns: int = 1) -> int: ...  # runs turns, returns newest event id
+    def close(self) -> None: ...
+
+
+class ApiError(Exception):
+    """An error with an HTTP status, reported to the client as ``{"error": {...}}``."""
+
+    def __init__(self, status: HTTPStatus, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.message = message
+
+
+def bad_request(message: str) -> ApiError:
+    return ApiError(HTTPStatus.BAD_REQUEST, "bad_request", message)
+
+
+def not_found(message: str) -> ApiError:
+    return ApiError(HTTPStatus.NOT_FOUND, "not_found", message)
+
+
+def conflict(message: str) -> ApiError:
+    return ApiError(HTTPStatus.CONFLICT, "conflict", message)
+
+
+# --------------------------------------------------------------------------------------------
+# Runtime: the sim thread
+# --------------------------------------------------------------------------------------------
+
+
+@dataclass
+class _RunState:
+    state: str = "paused"
+    target_tps: float | None = DEFAULT_TPS
+    ff_remaining: int = 0
+    error: str | None = None
+    anchor_time: float = 0.0
+    anchor_turns: int = 0
+    samples: collections.deque[tuple[float, int]] = field(
+        default_factory=lambda: collections.deque(maxlen=256)
+    )
+
+
+class Runtime:
+    """Owns the session and the only thread that touches it."""
+
+    def __init__(
+        self,
+        factory: Callable[[], Session],
+        *,
+        target_tps: float | None = DEFAULT_TPS,
+        chunk: int = 12,
+        clock: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        self._factory = factory
+        self._chunk = chunk
+        self._clock = clock
+        self._queue: queue.Queue[tuple[Callable[[Session], Any], Future[Any]]] = queue.Queue()
+        self._stop = threading.Event()
+        self._ready = threading.Event()
+        self._thread = threading.Thread(target=self._main, name="livingworld-sim", daemon=True)
+        self._run = _RunState(target_tps=target_tps)
+        self._session: Session | None = None
+        self._startup_error: BaseException | None = None
+        self._info: WorldInfo | None = None
+        self._map_json: bytes | None = None
+        self._province_names: dict[int, str] = {}
+        self._realm_names: dict[int, str] = {}
+        self._realm_names_turn = -1
+
+    # ---- lifecycle --------------------------------------------------------------------------
+
+    def start(self, timeout: float = CALL_TIMEOUT) -> None:
+        self._thread.start()
+        if not self._ready.wait(timeout):
+            raise TimeoutError("the world did not start in time")
+        if self._startup_error is not None:
+            raise RuntimeError(f"could not start the world: {self._startup_error}") from (
+                self._startup_error
+            )
+
+    def stop(self, timeout: float = 10.0) -> None:
+        self._stop.set()
+        wake: Future[None] = Future()
+        self._queue.put((lambda s: None, wake))  # wake the loop if it is waiting
+        if self._thread.is_alive():
+            self._thread.join(timeout)
+
+    @property
+    def sim_thread(self) -> threading.Thread:
+        return self._thread
+
+    # ---- calling into the sim thread ----------------------------------------------------------
+
+    def call(self, fn: Callable[[Session], T], timeout: float = CALL_TIMEOUT) -> T:
+        """Run ``fn(session)`` on the sim thread and return its result (or raise its error)."""
+        if self._stop.is_set():
+            raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "stopping", "the viewer is stopping")
+        if threading.current_thread() is self._thread:
+            assert self._session is not None
+            return fn(self._session)
+        fut: Future[T] = Future()
+        self._queue.put((fn, fut))
+        try:
+            return fut.result(timeout)
+        except TimeoutError:
+            # Make sure a queued command (step, save, ...) does not run after we gave up on it.
+            cancelled = fut.cancel()
+            raise ApiError(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                "busy",
+                "the world is busy; the request was cancelled"
+                if cancelled
+                else "the world is busy; the request is still running",
+            ) from None
+
+    # ---- commands (all run on the sim thread) -------------------------------------------------
+
+    def status(self) -> RunStatus:
+        return self.call(lambda s: self._status())
+
+    def play(self) -> RunStatus:
+        def go(s: Session) -> RunStatus:
+            self._require_not_error()
+            if self._run.state != "running":
+                self._run.state = "running"
+                self._run.ff_remaining = 0
+                self._reanchor()
+            return self._status()
+
+        return self.call(go)
+
+    def pause(self) -> RunStatus:
+        def go(s: Session) -> RunStatus:
+            if self._run.state in ("running", "fast_forward"):
+                self._run.state = "paused"
+                self._run.ff_remaining = 0
+            return self._status()
+
+        return self.call(go)
+
+    def step(self, turns: int) -> RunStatus:
+        if not 1 <= turns <= MAX_STEP_TURNS:
+            raise bad_request(f"turns must be in 1..{MAX_STEP_TURNS}")
+
+        def go(s: Session) -> RunStatus:
+            self._require_not_error()
+            if self._run.state != "paused":
+                raise conflict("pause the run before stepping")
+            self._advance(s, turns)
+            return self._status()
+
+        return self.call(go)
+
+    def set_speed(self, tps: float | None) -> RunStatus:
+        if tps is not None and not (math.isfinite(tps) and 0 < tps <= 10_000):
+            raise bad_request("turns_per_second must be in (0, 10000] or null")
+
+        def go(s: Session) -> RunStatus:
+            self._run.target_tps = tps
+            self._reanchor()
+            return self._status()
+
+        return self.call(go)
+
+    def fast_forward(self, turns: int) -> RunStatus:
+        if not 1 <= turns <= MAX_FAST_FORWARD_TURNS:
+            raise bad_request(f"fast-forward must be 1..{MAX_FAST_FORWARD_TURNS} turns")
+
+        def go(s: Session) -> RunStatus:
+            self._require_not_error()
+            self._run.state = "fast_forward"
+            self._run.ff_remaining = turns
+            self._reanchor()
+            return self._status()
+
+        return self.call(go)
+
+    def save(self) -> WorldInfo:
+        def go(s: Session) -> WorldInfo:
+            saver = getattr(s, "save", None)
+            if saver is None:
+                raise conflict("this session cannot save")
+            try:
+                info = saver()
+            except Exception as exc:  # e.g. an in-memory world has nowhere to save
+                raise conflict(f"cannot save: {exc}") from exc
+            self._info = s.info()
+            return info
+
+        return self.call(go)
+
+    # ---- read helpers used by the HTTP layer (run on the sim thread) --------------------------
+
+    def map_json(self) -> bytes:
+        """The static map, serialised once."""
+
+        def go(s: Session) -> bytes:
+            if self._map_json is None:
+                self._map_json = dumps(s.map().to_dict()).encode("utf-8")
+            return self._map_json
+
+        return self.call(go)
+
+    def names(self, s: Session) -> Callable[[str, int], str | None]:
+        """Name lookup for summaries. Call on the sim thread."""
+        if not self._province_names:
+            self._province_names = {p.id: p.name for p in s.map().provinces}
+        turn = self._info.turn if self._info is not None else -1
+        if turn != self._realm_names_turn:
+            self._realm_names = {r.id: r.name for r in s.state().realms}
+            self._realm_names_turn = turn
+
+        def lookup(kind: str, id_: int) -> str | None:
+            if kind == "province":
+                return self._province_names.get(id_)
+            if kind == "realm":
+                return self._realm_names.get(id_)
+            return None
+
+        return lookup
+
+    def with_text(self, s: Session, events: Iterable[EventRecord]) -> list[EventRecord]:
+        names = self.names(s)
+        return [e if e.text is not None else e.with_text(render_summary(e, names)) for e in events]
+
+    # ---- the loop --------------------------------------------------------------------------
+
+    def _main(self) -> None:
+        try:
+            self._session = self._factory()
+            self._info = self._session.info()
+            self._run.anchor_time = self._clock()
+        except BaseException as exc:
+            self._startup_error = exc
+            self._ready.set()
+            return
+        self._ready.set()
+        session = self._session
+        try:
+            while not self._stop.is_set():
+                self._serve_calls(self._wait_time())
+                if self._stop.is_set():
+                    break
+                self._tick(session)
+        finally:
+            self._fail_pending()
+            try:
+                session.close()
+            except Exception:
+                traceback.print_exc()
+
+    def _serve_calls(self, timeout: float) -> None:
+        try:
+            item = self._queue.get(timeout=timeout) if timeout > 0 else self._queue.get_nowait()
+        except queue.Empty:
+            return
+        while True:
+            fn, fut = item
+            if fut.set_running_or_notify_cancel():
+                try:
+                    fut.set_result(fn(self._session))  # type: ignore[arg-type]
+                except BaseException as exc:
+                    fut.set_exception(exc)
+            try:
+                item = self._queue.get_nowait()
+            except queue.Empty:
+                return
+
+    def _fail_pending(self) -> None:
+        while True:
+            try:
+                _, fut = self._queue.get_nowait()
+            except queue.Empty:
+                return
+            if fut.set_running_or_notify_cancel():
+                fut.set_exception(
+                    ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "stopping", "the viewer stopped")
+                )
+
+    def _wait_time(self) -> float:
+        run = self._run
+        if run.state == "fast_forward" or (run.state == "running" and run.target_tps is None):
+            return 0.0
+        if run.state == "running" and run.target_tps is not None:
+            next_due = run.anchor_time + (run.anchor_turns + 1) / run.target_tps
+            return min(max(next_due - self._clock(), 0.001), 0.25)
+        return 0.25
+
+    def _tick(self, s: Session) -> None:
+        run = self._run
+        if run.state == "fast_forward":
+            n = min(run.ff_remaining, self._chunk)
+            self._advance(s, n)
+            run.ff_remaining -= n
+            if run.ff_remaining <= 0 and run.state == "fast_forward":
+                run.state = "paused"
+                run.ff_remaining = 0
+        elif run.state == "running":
+            if run.target_tps is None:
+                n = self._chunk
+            else:
+                due = math.floor((self._clock() - run.anchor_time) * run.target_tps)
+                if due - run.anchor_turns > 4 * self._chunk:
+                    # The engine can't keep up: drop the backlog instead of racing to catch up.
+                    run.anchor_time = self._clock() - 1.0 / run.target_tps
+                    run.anchor_turns = 0
+                    due = 1
+                n = min(due - run.anchor_turns, self._chunk)
+            if n > 0:
+                self._advance(s, n)
+                run.anchor_turns += n
+
+    def _advance(self, s: Session, n: int) -> None:
+        try:
+            s.advance(n)
+            self._info = s.info()
+        except Exception as exc:
+            traceback.print_exc()
+            self._run.state = "error"
+            self._run.ff_remaining = 0
+            self._run.error = f"{type(exc).__name__}: {exc}"
+            return
+        self._run.samples.append((self._clock(), self._info.turn))
+
+    def _reanchor(self) -> None:
+        self._run.anchor_time = self._clock()
+        self._run.anchor_turns = 0
+        self._run.samples.clear()
+        if self._info is not None:
+            self._run.samples.append((self._run.anchor_time, self._info.turn))
+
+    def _require_not_error(self) -> None:
+        if self._run.state == "error":
+            raise conflict(f"the run stopped with an error: {self._run.error}")
+
+    def _actual_tps(self) -> float | None:
+        run = self._run
+        if run.state not in ("running", "fast_forward"):
+            return None
+        now = self._clock()
+        window = [(t, turn) for t, turn in run.samples if now - t <= TPS_WINDOW]
+        if len(window) < 2 or window[-1][0] <= window[0][0]:
+            return None
+        (t0, turn0), (t1, turn1) = window[0], window[-1]
+        return round((turn1 - turn0) / (t1 - t0), 2)
+
+    def _status(self) -> RunStatus:
+        info = self._info
+        assert info is not None
+        return RunStatus(
+            world_id=info.world_id,
+            seed=info.seed,
+            turn=info.turn,
+            date=GameDate.from_turn(info.turn, first_year=info.first_year),
+            state=self._run.state,
+            target_tps=self._run.target_tps,
+            actual_tps=self._actual_tps(),
+            last_event_id=info.last_event_id or None,
+            ff_remaining=self._run.ff_remaining,
+            error=self._run.error,
+        )
+
+
+# --------------------------------------------------------------------------------------------
+# Request parsing helpers
+# --------------------------------------------------------------------------------------------
+
+
+def parse_int(raw: str | None, name: str, default: int, lo: int, hi: int) -> int:
+    if raw is None or raw == "":
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise bad_request(f"{name} must be an integer") from None
+    if not lo <= value <= hi:
+        raise bad_request(f"{name} must be in {lo}..{hi}")
+    return value
+
+
+def parse_ref(raw: str | None, name: str) -> EntityRef | None:
+    """``"province:12"`` -> ``EntityRef(kind="province", id=12)``."""
+    if raw is None or raw == "":
+        return None
+    kind, sep, id_text = raw.partition(":")
+    if not sep or not kind or not id_text.isdigit():
+        raise bad_request(f"{name} must look like kind:id, e.g. province:12")
+    return EntityRef(kind=kind, id=int(id_text))
+
+
+def parse_types(raw: str | None) -> list[str] | None:
+    if raw is None or raw.strip() == "":
+        return None
+    return [t.strip() for t in raw.split(",") if t.strip()]
+
+
+# --------------------------------------------------------------------------------------------
+# Endpoints (each returns a JSON-safe dict or raw bytes)
+# --------------------------------------------------------------------------------------------
+
+
+def events_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
+    def one(key: str) -> str | None:
+        return query.get(key, [None])[-1]
+
+    after_id = parse_int(one("after_id"), "after_id", 0, 0, 2**53 - 1)
+    limit = parse_int(one("limit"), "limit", DEFAULT_EVENTS_LIMIT, 1, MAX_EVENTS_LIMIT)
+    types = parse_types(one("types"))
+    place = parse_ref(one("place"), "place")
+    actor = parse_ref(one("actor"), "actor")
+    prefix = (one("type_prefix") or "").strip()
+    extra: dict[str, Any] = {"type_prefix": prefix} if prefix else {}
+
+    def go(s: Session) -> dict[str, Any]:
+        page = s.events(after_id, limit, types=types, place=place, actor=actor, **extra)
+        events = rt.with_text(s, page.events)
+        return EventPage(
+            world_id=page.world_id, events=events, next_after_id=page.next_after_id
+        ).to_dict()
+
+    return rt.call(go)
+
+
+def event_endpoint(rt: Runtime, event_id: int) -> dict[str, Any]:
+    def go(s: Session) -> dict[str, Any]:
+        record = s.event(event_id)
+        if record is None:
+            raise not_found(f"no event {event_id}")
+        (record,) = rt.with_text(s, [record])
+        data = record.to_dict()
+        effects = getattr(s, "effects", None)
+        if effects is not None:
+            data["effects"] = [e.id for e in effects(event_id)]  # derived on read
+        return data
+
+    return rt.call(go)
+
+
+def province_endpoint(rt: Runtime, province_id: int) -> dict[str, Any]:
+    """Composed for the inspect panel: static info, live state, owner, recent events."""
+
+    def go(s: Session) -> dict[str, Any]:
+        info = next((p for p in s.map().provinces if p.id == province_id), None)
+        if info is None:
+            raise not_found(f"no province {province_id}")
+        snapshot = s.state()
+        state = next((p for p in snapshot.provinces if p.id == province_id), None)
+        owner = None
+        if state is not None and state.owner is not None:
+            owner = next((r for r in snapshot.realms if r.id == state.owner), None)
+        place = EntityRef(kind="province", id=province_id)
+        latest = getattr(s, "recent", None)
+        if latest is not None:
+            newest_first = rt.with_text(s, latest(RECENT_EVENTS, place=place))
+        else:  # sessions without recent(): page through the place's events
+            recent: collections.deque[EventRecord] = collections.deque(maxlen=RECENT_EVENTS)
+            after: int | None = 0
+            while after is not None:
+                page = s.events(after, MAX_EVENTS_LIMIT, place=place)
+                recent.extend(page.events)
+                after = page.next_after_id if page.events else None
+            newest_first = rt.with_text(s, reversed(recent))
+        return {
+            "world_id": snapshot.world_id,
+            "turn": snapshot.turn,
+            "info": info.to_dict(),
+            "state": None if state is None else state.to_dict(),
+            "owner": None if owner is None else owner.to_dict(),
+            "recent_events": [e.to_dict() for e in newest_first],
+        }
+
+    return rt.call(go)
+
+
+def read_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
+    raw_length = handler.headers.get("Content-Length")
+    if raw_length is None or raw_length.strip() == "":
+        length = 0
+    else:
+        text = raw_length.strip()
+        if not (text.isascii() and text.isdigit()) or len(text) > 12:
+            raise bad_request("Content-Length must be a non-negative integer")
+        length = int(text)
+    if length > MAX_BODY_BYTES:
+        raise ApiError(
+            HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+            "too_large",
+            f"body is larger than {MAX_BODY_BYTES} bytes",
+        )
+    ctype = (handler.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if ctype != "application/json":
+        raise ApiError(
+            HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_media_type",
+            "POST bodies must be application/json",
+        )
+    raw = handler.rfile.read(length) if length else b""
+    if not raw.strip():
+        return {}
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        raise bad_request("body is not valid JSON") from None
+    if not isinstance(body, dict):
+        raise bad_request("body must be a JSON object")
+    return body
+
+
+def body_int(body: dict[str, Any], key: str) -> int | None:
+    value = body.get(key)
+    if value is None:
+        return None
+    if type(value) is not int:
+        raise bad_request(f"{key} must be an integer")
+    return value
+
+
+def run_command(rt: Runtime, action: str, body: dict[str, Any]) -> dict[str, Any]:
+    if action == "play":
+        return rt.play().to_dict()
+    if action == "pause":
+        return rt.pause().to_dict()
+    if action == "step":
+        turns = body_int(body, "turns")
+        return rt.step(1 if turns is None else turns).to_dict()
+    if action == "speed":
+        if "turns_per_second" not in body:
+            raise bad_request("turns_per_second is required (a number, or null for max)")
+        tps = body["turns_per_second"]
+        if tps is not None and (type(tps) not in (int, float)):
+            raise bad_request("turns_per_second must be a number or null")
+        return rt.set_speed(None if tps is None else float(tps)).to_dict()
+    if action == "fast_forward":
+        turns, years = body_int(body, "turns"), body_int(body, "years")
+        if (turns is None) == (years is None):
+            raise bad_request("give exactly one of turns or years")
+        if years is not None:
+            turns_per_year = rt.call(lambda s: s.info().turns_per_year)
+            turns = years * turns_per_year
+        assert turns is not None
+        return rt.fast_forward(turns).to_dict()
+    if action == "save":
+        return rt.save().to_dict()
+    raise not_found(f"unknown run action {action!r}")
+
+
+# --------------------------------------------------------------------------------------------
+# HTTP layer
+# --------------------------------------------------------------------------------------------
+
+
+def static_file(name: str) -> bytes:
+    return (
+        importlib.resources.files("livingworld.viewers.debug").joinpath("static", name).read_bytes()
+    )
+
+
+class ViewerServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False  # never share a port with another process (Windows semantics)
+
+    def __init__(self, runtime: Runtime, port: int = DEFAULT_PORT, *, verbose: bool = False):
+        self.runtime = runtime
+        self.verbose = verbose
+        super().__init__(("127.0.0.1", port), Handler)
+
+    @property
+    def port(self) -> int:
+        return int(self.server_address[1])
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/"
+
+    def allowed_hosts(self) -> set[str]:
+        return {f"{h}:{self.port}" for h in ("127.0.0.1", "localhost", "[::1]")}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: ViewerServer
+    server_version = "LivingWorldDebugViewer/1"
+    protocol_version = "HTTP/1.1"
+
+    # ---- plumbing ----------------------------------------------------------------------------
+
+    def log_message(self, format: str, *args: Any) -> None:
+        if self.server.verbose:
+            super().log_message(format, *args)
+
+    def _send(
+        self,
+        status: HTTPStatus,
+        body: bytes,
+        ctype: str,
+        *,
+        cache: str = "no-store",
+        extra: dict[str, str] | None = None,
+    ) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, data: Any, status: HTTPStatus = HTTPStatus.OK) -> None:
+        extra = {"Connection": "close"} if self.close_connection else None
+        self._send(
+            status, dumps(data).encode("utf-8"), "application/json; charset=utf-8", extra=extra
+        )
+
+    def _error(self, err: ApiError) -> None:
+        # A request body may be left unread; never reuse this connection for another request.
+        self.close_connection = True
+        self._json(
+            {"error": {"code": err.code, "message": err.message}},
+            err.status,
+        )
+
+    def _guarded(self, fn: Callable[[], None]) -> None:
+        try:
+            host = self.headers.get("Host")
+            if host not in self.server.allowed_hosts():
+                raise ApiError(HTTPStatus.FORBIDDEN, "forbidden", "unexpected Host header")
+            fn()
+        except ApiError as err:
+            self._error(err)
+        except TimeoutError:
+            self._error(ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "busy", "the world is busy"))
+        except (ConnectionError, BrokenPipeError):
+            pass
+        except Exception as exc:
+            traceback.print_exc(file=sys.stderr)
+            self._error(
+                ApiError(
+                    HTTPStatus.INTERNAL_SERVER_ERROR, "internal", f"{type(exc).__name__}: {exc}"
+                )
+            )
+
+    # ---- routing ---------------------------------------------------------------------------
+
+    def do_GET(self) -> None:
+        self._guarded(self._get)
+
+    def do_HEAD(self) -> None:
+        self._guarded(self._get)
+
+    def do_POST(self) -> None:
+        self._guarded(self._post)
+
+    def _get(self) -> None:
+        url = urlsplit(self.path)
+        parts = [p for p in url.path.split("/") if p]
+        rt = self.server.runtime
+        if not parts:
+            self._send(HTTPStatus.OK, static_file("index.html"), STATIC_FILES["index.html"])
+        elif parts[0] == "static" and len(parts) == 2 and parts[1] in STATIC_FILES:
+            self._send(HTTPStatus.OK, static_file(parts[1]), STATIC_FILES[parts[1]])
+        elif parts[0] != "api":
+            raise not_found(f"no such page {url.path!r}")
+        elif parts[1:] == ["status"]:
+            self._json(rt.status().to_dict())
+        elif parts[1:] == ["info"]:
+            self._json(rt.call(lambda s: s.info().to_dict()))
+        elif parts[1:] == ["map"]:
+            body = rt.map_json()
+            self._send(HTTPStatus.OK, body, "application/json; charset=utf-8", cache="no-cache")
+        elif parts[1:] == ["state"]:
+            self._json(rt.call(lambda s: s.state().to_dict()))
+        elif parts[1:] == ["events"]:
+            self._json(events_endpoint(rt, parse_qs(url.query)))
+        elif len(parts) == 3 and parts[1] == "events":
+            self._json(event_endpoint(rt, self._id(parts[2], "event")))
+        elif len(parts) == 3 and parts[1] == "provinces":
+            self._json(province_endpoint(rt, self._id(parts[2], "province")))
+        else:
+            raise not_found(f"no such endpoint {url.path!r}")
+
+    def _post(self) -> None:
+        url = urlsplit(self.path)
+        parts = [p for p in url.path.split("/") if p]
+        body = read_body(self)
+        if len(parts) == 3 and parts[:2] == ["api", "run"]:
+            self._json(run_command(self.server.runtime, parts[2], body))
+        else:
+            raise not_found(f"no such endpoint {url.path!r}")
+
+    @staticmethod
+    def _id(raw: str, what: str) -> int:
+        if not raw.isdigit() or len(raw) > 16:
+            raise not_found(f"no {what} {raw!r}")
+        return int(raw)
+
+
+def serve(
+    factory: Callable[[], Session],
+    *,
+    port: int = DEFAULT_PORT,
+    target_tps: float | None = DEFAULT_TPS,
+    verbose: bool = False,
+) -> tuple[ViewerServer, Runtime, threading.Thread]:
+    """Start the sim thread and the HTTP server (in a background thread). Caller stops both."""
+    runtime = Runtime(factory, target_tps=target_tps)
+    runtime.start()
+    try:
+        server = ViewerServer(runtime, port, verbose=verbose)
+    except BaseException:
+        runtime.stop()
+        raise
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True
+    )
+    thread.start()
+    return server, runtime, thread
+
+
+def shutdown(server: ViewerServer, runtime: Runtime, thread: threading.Thread) -> None:
+    server.shutdown()
+    server.server_close()
+    thread.join(5)
+    runtime.stop()

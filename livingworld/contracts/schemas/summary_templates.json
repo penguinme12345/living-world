@@ -1,0 +1,34 @@
+{
+  "missing": "?",
+  "rules": "1. Pick the template for ``summary.key``, else for ``type``. Unknown keys get a generic line\n   built from the type (\"Dragon awaken at Vell\"), so new event types never break a viewer.\n2. Build the placeholder values, later steps overriding earlier ones:\n   ``details`` -> ``summary.params`` -> each actor under its ``role`` and its ``kind`` ->\n   ``place``. Entity references (actors, place, ``{\"kind\", \"id\"}`` objects in params/details)\n   become names via the ``names`` callback, a ``\"name\"`` key in the ref, or ``\"<kind> #<id>\"``.\n3. Values with an entry in :data:`VALUE_TEXT` are replaced by their display text\n   (``\"failed\"`` -> ``\"a failed\"``); unknown values stay as they are.\n4. Missing placeholders render as ``?``. Rendering never raises.",
+  "schema": "livingworld.summary_templates",
+  "schema_version": 1,
+  "templates": {
+    "calendar.season_began": "{season} of year {year} began.",
+    "calendar.year_began": "Year {year} began.",
+    "province.development_changed": "Development in {place} went from {from} to {to} after {reason}.",
+    "province.harvest": "{place} brought in {quality} harvest.",
+    "realm.founded": "{realm} was founded, seated at {place}.",
+    "world.created": "The world took shape: {provinces} provinces, seed {seed}."
+  },
+  "value_text": {
+    "quality": {
+      "bountiful": "a bountiful",
+      "failed": "a failed",
+      "normal": "an ordinary",
+      "poor": "a poor"
+    },
+    "reason": {
+      "bountiful_harvest": "a bountiful harvest",
+      "drift": "years of slow change",
+      "failed_harvest": "a failed harvest",
+      "poor_harvest": "a poor harvest"
+    },
+    "season": {
+      "autumn": "Autumn",
+      "spring": "Spring",
+      "summer": "Summer",
+      "winter": "Winter"
+    }
+  }
+}

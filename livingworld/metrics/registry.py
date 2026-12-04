@@ -1,7 +1,9 @@
 """The metric registry: every world-quality metric, its recipe and its proposed target band.
 
 Each entry is a :class:`livingworld.contracts.Metric` with no value yet. ``status`` is
-``pending`` until the plan step named in ``introduced_in_step`` gives it something to measure.
+``pending`` until the plan step named in ``introduced_in_step`` gives it something to measure,
+then ``active`` (Step 1: determinism, speed, event-type share, province count, events per year;
+computed by :mod:`livingworld.metrics.harness`).
 All bands are proposals (``band_confirmed=False``) until Jay confirms them in 02-DECISIONS.md.
 Keep ``docs/quality-report.md`` in sync: a test checks every name has a section there.
 """
@@ -30,6 +32,7 @@ def _metric(
     gate: bool,
     description: str,
     how: str,
+    active: bool = False,
 ) -> Metric:
     return Metric(
         name=name,
@@ -39,8 +42,8 @@ def _metric(
         unit=unit,
         aggregation=aggregation,
         introduced_in_step=step,
-        status="pending",
-        target=TargetBand(min=low, max=high),
+        status="active" if active else "pending",
+        target=None if low is None and high is None else TargetBand(min=low, max=high),
         band_confirmed=False,
         gate=gate,
     )
@@ -58,9 +61,11 @@ METRICS: tuple[Metric, ...] = (
         high=1.0,
         gate=True,
         description="Catches hidden nondeterminism (D-04).",
-        how="Per seed: run twice, hash world state after each of the first 100 turns; 1 if all "
-        "hashes match, else 0. Also 1 only if save/load/continue matches an unbroken run. "
-        "Headline: minimum over seeds.",
+        how="Per seed: run twice in memory, chaining the state hash and the events of each of the "
+        "first 120 turns; 1 if both chains and map hashes match, the event log replayed through "
+        "the reducers reproduces the live state hash, and save at turn 37 / reload / continue "
+        "to turn 120 matches the unbroken run; else 0. Headline: minimum over seeds.",
+        active=True,
     ),
     _metric(
         "turns_per_second",
@@ -70,11 +75,12 @@ METRICS: tuple[Metric, ...] = (
         aggregation=MIN,
         low=50.0,
         high=None,
-        gate=True,
+        gate=False,
         description="Catches the engine becoming too slow for long runs and evolution.",
-        how="Simulated monthly turns divided by wall-clock seconds of the headless loop "
-        "(excluding worldgen and report writing). Headline: slowest seed. Step 4 relaxes the "
-        "floor to 30.",
+        how="Simulated monthly turns divided by wall-clock seconds (perf_counter) of the headless "
+        "loop, events committed every 12 turns, excluding worldgen and report writing. Headline: "
+        "slowest seed. Not a gate until Step 2; Step 4 relaxes the floor to 30.",
+        active=True,
     ),
     _metric(
         "event_type_max_share",
@@ -84,11 +90,40 @@ METRICS: tuple[Metric, ...] = (
         aggregation=MAX,
         low=None,
         high=0.35,
-        gate=True,
+        gate=False,
         description="Catches one system dominating the world (the old CivSim was 88% war).",
-        how="Per seed: count events by type over the whole run; largest count divided by total. "
-        "Whether bookkeeping types are excluded is decided in Step 1. detail.top_type names the "
-        "type. Headline: worst seed.",
+        how="Per seed: count events by type over the whole run, excluding bookkeeping types "
+        "(calendar.*, listed in detail.excluded_types); largest count divided by the rest. "
+        "detail.top_type names the type. Headline: worst seed. Not a gate until Step 3: in "
+        "Step 1 only harvests and development exist.",
+        active=True,
+    ),
+    _metric(
+        "province_count",
+        "Provinces on the map",
+        step="1",
+        unit="count",
+        aggregation=ALL,
+        low=150.0,
+        high=300.0,
+        gate=True,
+        description="Catches worldgen producing too coarse or too fragmented a map.",
+        how="Per seed: provinces generated with the default config (target 200). Headline: the "
+        "seed furthest outside the band, or the one closest to an edge when all are inside.",
+        active=True,
+    ),
+    _metric(
+        "events_per_year",
+        "Events per year",
+        step="1",
+        unit="count_per_year",
+        aggregation=MEAN,
+        low=None,
+        high=None,
+        gate=False,
+        description="Informational: how busy the log is; detail.by_type splits it by type.",
+        how="All logged events (genesis included) divided by years simulated. Mean over seeds.",
+        active=True,
     ),
     # ---- Step 2: people and houses ------------------------------------------------------------
     _metric(

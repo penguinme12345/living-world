@@ -9,3 +9,4 @@ dist/
 out/
 .coverage
 htmlcov/
+worlds/

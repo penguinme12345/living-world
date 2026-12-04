@@ -1,0 +1,139 @@
+# Engine loop (Step 1)
+
+How a world is made, how a turn runs, what the event log holds and what "deterministic" means
+here. Code: `livingworld/engine/`, `livingworld/eventlog/`, `livingworld/api/`.
+
+## Creating a world
+
+`Simulation.create(WorldConfig(seed=...), world_dir=None | path)`:
+
+1. **Worldgen** (`engine/worldgen/`, `GENERATOR_VERSION = 1`), deterministic from the config.
+   Fractal value noise with a continent falloff, sea level by quantile, sea/lake labelling,
+   priority-flood depression filling, D8 flow and accumulation, rivers, moisture, temperature,
+   terrain (`sea, lake, plains, forest, hills, mountains, marsh, saltflat, steppe`), fertility.
+   Provinces: farthest-point seeds (denser on fertile land), Dijkstra growth whose borders follow
+   ridges and rivers, small provinces merged, retried until the count is within 0.75x..1.5x of
+   `province_target` (150..300 for the default 200). Names come from phonotactic templates
+   with a blocklist (`engine/data/`). Takes about 0.3-0.6 s at the default size.
+2. **Genesis** (turn 0, before the first step): `world.created`, then `realm_count` (12)
+   `realm.founded` events: ruler-less Crowns whose capitals are spread by farthest-point
+   sampling over mainland provinces; every province joins the nearest capital by graph distance
+   (islands by straight-line distance).
+3. With a directory: the static files and a turn-0 checkpoint are written.
+
+`WorldConfig` defaults: `width=240, height=160, land_fraction=0.48, province_target=200,
+min_province_cells=40, river_quantile=0.97, realm_count=12, culture_groups=3, first_year=1`,
+plus the `vocabulary` (setting words such as `crown`). Seeds are ints in 0..2**53-1. `config_hash()` is the sha256 of its
+canonical JSON; `world_id = seed-<seed>-<hash[:8]>`.
+
+## A turn
+
+One turn is one month; 12 turns a year. `world.turn` counts **completed** turns; `step()` runs
+turn index `t = world.turn`, whose events carry `turn=t` and `date=GameDate.from_turn(t)`
+(turn 0 = year 1, month 1). Systems run in this fixed order (`engine/systems/__init__.py`):
+
+| # | System | Emits | When |
+|---|---|---|---|
+| 1 | `calendar` | `calendar.year_began`, `calendar.season_began` | month 1; months 3, 6, 9, 12 |
+| 2 | `harvest` | `province.harvest` | month 9, notable outcomes only |
+| 3 | `development` | `province.development_changed` | reacting to this turn's harvests, then slow drift |
+
+Pause and speed belong to viewers; the engine offers `step(n)` and `run_until(turn=, year=,
+stop=, max_turns=)`.
+
+## Events and reducers
+
+Systems never assign state. They call `ctx.emit(type, actors=, place=, details=, caused_by=,
+summary_params=)`, which builds a frozen `EventRecord` (schema_version 1), checks the type is
+registered to the calling system, applies the type's **reducer** (the only code that changes
+dynamic state), takes the next contiguous id and buffers the record. The buffer is written to
+SQLite every `commit_every` turns (1 by default, 12 in the CLI and harness) and on save/close.
+A failing reducer raises before an id is used.
+
+Dynamic state in Step 1: province `owner` and `development`, and the realm list. Static data is
+read-only: a province's facts live in a frozen `ProvinceStatic` (`Province` exposes them as
+read-only properties) and the grid arrays are non-writeable. Reducers validate the whole record
+before mutating anything, so a rejected event leaves no partial state.
+
+### Event catalogue
+
+| Type | System | Reducer | details | Summary params |
+|---|---|---|---|---|
+| `world.created` | genesis | none | `seed, generator_version, config_hash, map_hash, width, height, provinces` | none |
+| `realm.founded` | genesis | appends the realm (ids contiguous from 0), sets `owner` of `provinces` | `realm, name, tier ("crown"), capital, provinces[]` | none (text uses the realm actor and place) |
+| `calendar.year_began` | calendar | none (bookkeeping) | `year` | `year` |
+| `calendar.season_began` | calendar | none (bookkeeping) | `season, year` | `season, year` |
+| `province.harvest` | harvest | none | `quality` (`bountiful`, `poor`, `failed`) | `quality` |
+| `province.development_changed` | development | checks `from`, sets `to` | `from, to, reason` (`bountiful_harvest`, `poor_harvest`, `failed_harvest`, `drift`) | `from, to, reason` |
+
+Actors: `realm.founded` has the realm as `subject`; a harvest and a development change have the
+owning realm as `owner`. Places are provinces. `realm.founded` cites `world.created`; a harvest
+reaction cites its harvest (`caused_by`).
+
+Harvest: per province, `roll + 0.3 * (fertility - 0.5)`; below 0.02 failed, below 0.10 poor,
+above 0.90 bountiful, otherwise no event. Development: a bountiful harvest gives +1 with
+probability 0.5, poor -1 at 0.5, failed -1 at 0.9; then each province drifts one step toward
+`1 + int(6 * fertility + coastal + river + 0.5)` (clamped 1..10) with probability 0.004 a month.
+
+`text` is never stored: the api renders it at read time from `contracts/summaries.py` with the
+current province and realm names. `EventStore.append` rejects a record whose `text` is set.
+
+## Randomness (D-04)
+
+`rng_for(seed, name, turn)` = `Generator(PCG64(SeedSequence(entropy=seed,
+spawn_key=(blake2b64(name), turn))))`. Every system gets a fresh stream per turn and every
+worldgen stage its own stream (`worldgen.elevation`, `.moisture`, `.provinces`, `.names`,
+`.development`). Adding, removing or reordering a system therefore never changes another
+system's draws, and a save needs no RNG state. The boundary checker bans stdlib `random`,
+numpy's global RNG and wall-clock calls in `engine`, `minds` and `api`.
+
+## Save layout
+
+```
+<world_dir>/
+  world.json     the checkpoint: schema livingworld.world_save v1, config, map_hash, turn,
+                 next_event_id, state_hash and the dynamic state ("state")
+  map.npz        grid arrays (no pickle; written once at creation)
+  static.json    province facts, borders, cultures, initial development (written once)
+  events.sqlite  the event log (WAL): tables meta, events, event_actors, event_causes
+```
+
+A save is: flush buffered events, `PRAGMA wal_checkpoint(FULL)` (events durable in the database
+file), write `world.json.tmp` (fsync), then **one** `os.replace` onto `world.json`. A crash at
+any point before that replace leaves the previous save intact and openable (tested by simulated
+crashes in `tests/engine/test_persist.py`). `os.replace` is retried with back-off on
+`PermissionError` (Windows file locks). Loading verifies the map hash and the state hash. `Simulation.open` **rewinds**: events logged after the last checkpoint (an unsaved run)
+are deleted, so the world continues exactly from its save. Dates are not stored in SQLite; they
+are derived from `turn` and `meta.first_year`.
+
+## Determinism: what is promised
+
+- **Same seed, same platform, any `PYTHONHASHSEED`**: identical map hash, identical state hash
+  after every turn and an identical event log (`hash_chain(config, turns)` chains the state
+  hash and canonical event JSON of each turn). Gated in `tests/engine/test_gates.py` and by the
+  `determinism_replay_match` metric.
+- **Save at any turn, reload, continue** equals the unbroken run (gate: save at 37, continue to
+  120).
+- **Replay**: a fresh worldgen plus every logged event through the reducers reproduces the live
+  state hash (`rebuild_from_log`).
+- **Cross-OS / cross-numpy equality is informational only**: worldgen uses floating point, so
+  a different libm or numpy may move a border cell. Saves record `numpy_version`.
+
+## Viewer interface
+
+Viewers import only `livingworld.contracts` and `livingworld.api`. The api is single-threaded,
+headless and has no clock. A `LiveSession` or `WorldReader` belongs to the thread that created or
+opened it (its SQLite connection refuses other threads, so a lock alone is not enough): a viewer
+that serves HTTP runs one sim thread that makes every call, and request threads hand work to it.
+
+- `LiveSession.create(seed, world_dir=None, **config_overrides)`, `LiveSession.open(dir)`:
+  `advance(turns=1) -> int` (no read-back; returns the newest event id), `step(turns=1) ->
+  EventPage`, `run_until(*, turn=None, year=None) -> EventPage`,
+  `save() -> WorldInfo`, `save_as(dir) -> WorldInfo`, `turn`, `info() -> WorldInfo`,
+  `map() -> MapSnapshot`, `state() -> StateSnapshot` (live), `close()`.
+- `WorldReader.open(dir)`: `info()`, `map()`, `state()` from the last save (re-read when
+  `world.json` changes); events live from the log. Safe while another process runs the world.
+- Both: `events(after_id=0, limit=500, *, types=None, type_prefix=None, place=None,
+  actor=None) -> EventPage`, `recent(limit=50, *, place=None) -> list[EventRecord]` (newest
+  first), `event(id) -> EventRecord | None`, `causes(id)`, `effects(id)`, `last_event_id()`.
+  Every record carries `text`. Pages hold at most 5000 events; follow `next_after_id`.

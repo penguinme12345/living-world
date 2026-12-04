@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "GameDate": {
+      "additionalProperties": true,
+      "description": "In-world date. ``month`` is 1..12.",
+      "properties": {
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "year": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "month",
+        "year"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:world_info:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Identity and progress of one world. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "config_hash": {
+      "type": "string"
+    },
+    "date": {
+      "$ref": "#/$defs/GameDate"
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "first_year": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "generator_version": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "last_event_id": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "map_hash": {
+      "type": "string"
+    },
+    "province_count": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "realm_count": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "schema": {
+      "const": "livingworld.world_info",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "seed": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "turn": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "turns_per_year": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "vocabulary": {
+      "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+      "type": "object"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "config_hash",
+    "date",
+    "engine_version",
+    "first_year",
+    "generator_version",
+    "last_event_id",
+    "map_hash",
+    "province_count",
+    "realm_count",
+    "schema",
+    "schema_version",
+    "seed",
+    "turn",
+    "turns_per_year",
+    "world_id"
+  ],
+  "title": "Living World world info",
+  "type": "object"
+}

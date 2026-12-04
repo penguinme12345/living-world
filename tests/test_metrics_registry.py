@@ -16,15 +16,39 @@ def test_names_unique_and_snake_case() -> None:
         assert re.fullmatch(r"[a-z][a-z0-9_]*", n), n
 
 
-def test_entries_are_well_formed_step0_definitions() -> None:
+STEP1_ACTIVE = {
+    "determinism_replay_match",
+    "turns_per_second",
+    "event_type_max_share",
+    "province_count",
+    "events_per_year",
+}
+#: Informational metrics: measured, but with no band.
+NO_BAND = {"events_per_year"}
+#: Step 1 decisions: measured but not gating until a later step.
+NOT_YET_GATES = {"turns_per_second", "event_type_max_share", "events_per_year"}
+
+
+def test_entries_are_well_formed_definitions() -> None:
     for m in registry.METRICS:
         assert isinstance(m, Metric)
-        assert m.status == "pending", f"{m.name}: nothing is measurable in Step 0"
+        expected = "active" if m.name in STEP1_ACTIVE else "pending"
+        assert m.status == expected, f"{m.name}: active from its step on, pending before"
         assert m.band_confirmed is False, f"{m.name}: bands are proposals until Jay confirms"
         assert m.value is None and m.per_seed == [] and m.verdict == "no_value"
-        assert m.target is not None and (m.target.min is not None or m.target.max is not None)
+        if m.name in NO_BAND:
+            assert m.target is None and not m.gate
+        else:
+            assert m.target is not None and (m.target.min is not None or m.target.max is not None)
         assert re.fullmatch(r"[0-9]+[a-z]?", m.introduced_in_step), m.name
         assert m.description and m.how_computed and m.label
+
+
+def test_step1_gates() -> None:
+    for name in STEP1_ACTIVE:
+        assert registry.get(name).gate is (name not in NOT_YET_GATES), name
+    band = registry.get("province_count").target
+    assert band is not None and (band.min, band.max) == (150.0, 300.0)
 
 
 def test_get() -> None:

@@ -1,0 +1,245 @@
+{
+  "$defs": {
+    "ActorRef": {
+      "additionalProperties": true,
+      "description": "An entity taking part in an event, with its role (e.g. \"subject\", \"victim\", \"witness\").",
+      "properties": {
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "Open set: values written today are world, province, realm, title, house, character, army, settlement, document. Readers must show unknown values as-is.",
+          "examples": [
+            "world",
+            "province",
+            "realm",
+            "title",
+            "house",
+            "character",
+            "army",
+            "settlement",
+            "document"
+          ],
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "role"
+      ],
+      "type": "object"
+    },
+    "EntityRef": {
+      "additionalProperties": true,
+      "description": "Reference to an entity. Ids are unique per kind; names are never part of a ref.",
+      "properties": {
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "Open set: values written today are world, province, realm, title, house, character, army, settlement, document. Readers must show unknown values as-is.",
+          "examples": [
+            "world",
+            "province",
+            "realm",
+            "title",
+            "house",
+            "character",
+            "army",
+            "settlement",
+            "document"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "EventRecord": {
+      "additionalProperties": true,
+      "properties": {
+        "actors": {
+          "items": {
+            "$ref": "#/$defs/ActorRef"
+          },
+          "type": "array"
+        },
+        "caused_by": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "date": {
+          "$ref": "#/$defs/GameDate"
+        },
+        "details": {
+          "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+          "type": "object"
+        },
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schema_version": {
+          "const": 1,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Summary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "system": {
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+          "type": "string"
+        },
+        "visibility": {
+          "description": "Open set: values written today are public, private, secret. Readers must show unknown values as-is.",
+          "examples": [
+            "public",
+            "private",
+            "secret"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "id",
+        "schema_version",
+        "system",
+        "turn",
+        "type"
+      ],
+      "type": "object"
+    },
+    "GameDate": {
+      "additionalProperties": true,
+      "description": "In-world date. ``month`` is 1..12.",
+      "properties": {
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "year": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "month",
+        "year"
+      ],
+      "type": "object"
+    },
+    "Summary": {
+      "additionalProperties": true,
+      "description": "Template key plus parameters. Text is rendered when read, never stored as truth.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "params": {
+          "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+          "type": "object"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:event_page:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "A batch of events handed to a viewer (file dump, API page or stream message).",
+  "properties": {
+    "events": {
+      "items": {
+        "$ref": "#/$defs/EventRecord"
+      },
+      "type": "array"
+    },
+    "next_after_id": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "events",
+    "schema_version",
+    "world_id"
+  ],
+  "title": "Living World event page",
+  "type": "object"
+}

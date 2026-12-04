@@ -1,0 +1,138 @@
+{
+  "borders": [
+    {
+      "a": 0,
+      "b": 1,
+      "length": 2,
+      "river_crossing": true
+    },
+    {
+      "a": 0,
+      "b": 2,
+      "length": 2,
+      "river_crossing": false
+    },
+    {
+      "a": 1,
+      "b": 2,
+      "length": 1,
+      "river_crossing": false
+    }
+  ],
+  "height": 3,
+  "map_hash": "9be1c0aa",
+  "province_ids": {
+    "data": "//8AAAAAAQD//wAAAQABAP//AgACAP//",
+    "dtype": "u16",
+    "encoding": "base64-le",
+    "height": 3,
+    "width": 4
+  },
+  "provinces": [
+    {
+      "area_cells": 3,
+      "centroid": {
+        "x": 1.75,
+        "y": 0.75
+      },
+      "coastal": true,
+      "culture": "river",
+      "elevation": 0.25,
+      "fertility": 0.625,
+      "id": 0,
+      "lake": false,
+      "name": "Vell",
+      "neighbours": [
+        1,
+        2
+      ],
+      "river": false,
+      "seat": {
+        "x": 1.5,
+        "y": 0.5
+      },
+      "terrain": "plains"
+    },
+    {
+      "area_cells": 3,
+      "centroid": {
+        "x": 1.75,
+        "y": 1.75
+      },
+      "coastal": false,
+      "culture": "river",
+      "elevation": 0.25,
+      "fertility": 0.625,
+      "id": 1,
+      "lake": false,
+      "name": "Orrin",
+      "neighbours": [
+        0,
+        2
+      ],
+      "river": true,
+      "seat": {
+        "x": 1.5,
+        "y": 1.5
+      },
+      "terrain": "plains"
+    },
+    {
+      "area_cells": 2,
+      "centroid": {
+        "x": 1.75,
+        "y": 2.75
+      },
+      "coastal": true,
+      "culture": "river",
+      "elevation": 0.25,
+      "fertility": 0.625,
+      "id": 2,
+      "lake": false,
+      "name": "Tasse",
+      "neighbours": [
+        0,
+        1
+      ],
+      "river": false,
+      "seat": {
+        "x": 1.5,
+        "y": 2.5
+      },
+      "terrain": "plains"
+    }
+  ],
+  "rivers": {
+    "data": "AAABAQAAAQAAAAAA",
+    "dtype": "u8",
+    "encoding": "base64-le",
+    "height": 3,
+    "width": 4
+  },
+  "schema": "livingworld.map_snapshot",
+  "schema_version": 1,
+  "terrain": {
+    "data": "AAICAwACBAMAAgIF",
+    "dtype": "u8",
+    "encoding": "base64-le",
+    "height": 3,
+    "width": 4
+  },
+  "terrain_legend": [
+    "sea",
+    "lake",
+    "plains",
+    "forest",
+    "hills",
+    "mountains"
+  ],
+  "water": {
+    "data": "AQAAAAEAAAABAAAA",
+    "dtype": "u8",
+    "encoding": "base64-le",
+    "height": 3,
+    "width": 4
+  },
+  "width": 4,
+  "world_id": "seed-11-0f3a9c2e"
+}

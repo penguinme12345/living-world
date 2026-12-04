@@ -1,13 +1,28 @@
-"""DRAFT event-record contract (schema_version 0). Frozen at Step 1.
+"""Event-record contract, FROZEN at schema_version 1 (Step 1; draft 0 had the same fields).
 
 The event log is the objective truth (D-03). These are the shapes viewers receive; the engine's
-SQLite layout is internal and may differ. Planned non-breaking additions: ``known_by`` (Step 3e/4),
-``importance`` (Step 5), ``tags``, ``effects`` (forward links computed on read).
+SQLite layout is internal and may differ.
+
+Rules fixed at the freeze:
+
+* ``id``: contiguous from 1 within a world, strictly increasing in emit order, never reused.
+* ``turn``: 0-based monthly turn. ``date`` is derived: ``GameDate.from_turn(turn, first_year)``
+  where ``first_year`` comes from the world (``WorldInfo.first_year``).
+* ``details`` hold ids, not names, except that the event which creates an entity may carry
+  its initial name (e.g. ``realm.founded`` has ``details.name``); later renames are their own
+  events. ``caused_by`` holds ids of earlier events only.
+* ``summary`` is a template key plus params; ``text`` is OPTIONAL and computed on read (the api
+  renders it from the summary templates). It is never stored as truth; writers may leave it null
+  and readers must not rely on it.
+
+Planned non-breaking additions: ``known_by`` (Step 3e/4), ``importance`` (Step 5), ``tags``,
+``effects`` (forward links computed on read).
 """
 
 from __future__ import annotations
 
 import copy
+import dataclasses
 import re
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -20,6 +35,7 @@ from livingworld.contracts._json import (
     check_int,
     check_json_dict,
     check_list,
+    check_opt_str,
     check_str,
     dumps,
     ensure_json_safe,
@@ -27,7 +43,7 @@ from livingworld.contracts._json import (
 )
 from livingworld.contracts._json import field as get_field
 
-EVENT_SCHEMA_VERSION: Final = 0
+EVENT_SCHEMA_VERSION: Final = 1
 MONTHS_PER_YEAR: Final = 12
 
 #: Dotted snake_case "domain.verb", at least two parts, e.g. "character.death".
@@ -169,6 +185,7 @@ class EventRecord:
     caused_by: list[int] = field(default_factory=list)
     summary: Summary | None = None
     visibility: str = "public"
+    text: str | None = None
     schema_version: int = EVENT_SCHEMA_VERSION
 
     def __post_init__(self) -> None:
@@ -203,6 +220,12 @@ class EventRecord:
         if self.summary is not None and not isinstance(self.summary, Summary):
             raise ContractError(f"{p}.summary: expected Summary or None")
         check_str(self.visibility, f"{p}.visibility")
+        if self.text is not None:
+            check_str(self.text, f"{p}.text")
+
+    def with_text(self, text: str | None) -> EventRecord:
+        """Copy with the read-time ``text`` filled in (or cleared)."""
+        return dataclasses.replace(self, text=text)
 
     def to_dict(self) -> dict[str, JSONValue]:
         data: dict[str, JSONValue] = {
@@ -218,6 +241,7 @@ class EventRecord:
             "caused_by": list(self.caused_by),
             "summary": None if self.summary is None else self.summary.to_dict(),
             "visibility": self.visibility,
+            "text": self.text,
         }
         ensure_json_safe(data)
         return data
@@ -254,6 +278,7 @@ class EventRecord:
             if raw_summary is None
             else Summary.from_dict(raw_summary, f"{path}.summary"),
             visibility=check_str(get_field(d, "visibility", path, "public"), f"{path}.visibility"),
+            text=check_opt_str(get_field(d, "text", path, None), f"{path}.text"),
         )
 
 

@@ -12,19 +12,21 @@ from typing import Any
 
 import pytest
 
-from livingworld.contracts import EventPage, EventRecord, QualityReport
+from livingworld.contracts import EVENT_SCHEMA_VERSION, EventRecord, QualityReport
 from tools import export_schemas
-from tools.export_schemas import EXAMPLES_DIR, SCHEMA_DIR, build_examples, build_schemas
+from tools.export_schemas import (
+    EXAMPLES_DIR,
+    ROOT_TYPES,
+    SCHEMA_DIR,
+    SUMMARY_TEMPLATES_FILE,
+    build_examples,
+    build_schemas,
+)
 
-SCHEMA_FOR_EXAMPLE = {
-    "quality_report.example.json": "quality_report.v1.json",
-    "event_page.example.json": "event_page.v0.json",
-}
-READER_FOR_SCHEMA = {
-    "quality_report.v1.json": QualityReport,
-    "event_record.v0.json": EventRecord,
-    "event_page.v0.json": EventPage,
-}
+SCHEMA_FOR_EXAMPLE = {r.example_file: r.schema_file for r in ROOT_TYPES if r.example_file}
+READER_FOR_SCHEMA = {r.schema_file: r.cls for r in ROOT_TYPES}
+EXAMPLE_FOR_CLASS = {r.cls: r.example_file for r in ROOT_TYPES if r.example_file}
+EVENT_RECORD_SCHEMA = f"event_record.v{EVENT_SCHEMA_VERSION}.json"
 
 
 # ---- a tiny stdlib validator for the subset of JSON Schema the exporter emits ---------------
@@ -107,7 +109,9 @@ def test_check_mode_detects_drift(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_expected_file_set() -> None:
-    assert sorted(p.name for p in SCHEMA_DIR.glob("*.json")) == sorted(build_schemas())
+    expected = [*build_schemas(), SUMMARY_TEMPLATES_FILE]
+    expected += [p.name for p in export_schemas.superseded_files()]  # kept forever
+    assert sorted(p.name for p in SCHEMA_DIR.glob("*.json")) == sorted(expected)
     assert sorted(p.name for p in EXAMPLES_DIR.glob("*.json")) == sorted(build_examples())
 
 
@@ -130,10 +134,10 @@ def test_schema_header_and_open_objects(name: str) -> None:
 def test_minimal_document_with_only_required_fields_is_accepted(name: str, cls: type) -> None:
     """`required` is not too lax: a document holding only required keys must still be read."""
     schema = _load(SCHEMA_DIR / name)
-    example = _load(EXAMPLES_DIR / "quality_report.example.json")
-    if cls is not QualityReport:
-        page = _load(EXAMPLES_DIR / "event_page.example.json")
-        example = page if cls is EventPage else page["events"][1]
+    if cls is EventRecord:
+        example = _load(EXAMPLES_DIR / "event_page.example.json")["events"][1]
+    else:
+        example = _load(EXAMPLES_DIR / EXAMPLE_FOR_CLASS[cls])
 
     def strip(doc: Any, sub: dict[str, Any]) -> Any:
         if "$ref" in sub:
@@ -163,14 +167,14 @@ def test_examples_validate_against_their_schema(example: str, schema_name: str) 
 
 
 def test_each_event_in_the_example_page_validates_against_event_record_schema() -> None:
-    schema = _load(SCHEMA_DIR / "event_record.v0.json")
+    schema = _load(SCHEMA_DIR / EVENT_RECORD_SCHEMA)
     for event in _load(EXAMPLES_DIR / "event_page.example.json")["events"]:
         validate(event, schema, schema)
 
 
 def test_validator_rejects_bad_documents() -> None:
     """The mini validator is not a no-op."""
-    schema = _load(SCHEMA_DIR / "event_record.v0.json")
+    schema = _load(SCHEMA_DIR / EVENT_RECORD_SCHEMA)
     good = _load(EXAMPLES_DIR / "event_page.example.json")["events"][2]
     for mutate in (
         lambda d: d.pop("id"),
@@ -178,7 +182,7 @@ def test_validator_rejects_bad_documents() -> None:
         lambda d: d.update(id=-1),
         lambda d: d["date"].update(month=13),
         lambda d: d.update(place={"kind": "province"}),
-        lambda d: d.update(schema_version=1),
+        lambda d: d.update(schema_version=EVENT_SCHEMA_VERSION + 1),
     ):
         bad = json.loads(json.dumps(good))
         mutate(bad)
@@ -198,7 +202,11 @@ def test_schema_properties_match_what_the_writer_emits(name: str) -> None:
 
 @pytest.mark.parametrize(
     "rel",
-    [*sorted(build_schemas()), *(f"examples/{n}" for n in sorted(build_examples()))],
+    [
+        *sorted(build_schemas()),
+        SUMMARY_TEMPLATES_FILE,
+        *(f"examples/{n}" for n in sorted(build_examples())),
+    ],
 )
 def test_schema_files_are_package_resources(rel: str) -> None:
     resource = importlib.resources.files("livingworld.contracts").joinpath("schemas", rel)

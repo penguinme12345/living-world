@@ -19,8 +19,11 @@ def test_writes_valid_empty_report(tmp_path: Path) -> None:
     assert report.schema_version == 1
     assert report.schema == "livingworld.quality_report"
     assert [m.name for m in report.metrics] == registry.names()
-    assert all(m.status == "pending" and m.verdict == "no_value" for m in report.metrics)
-    assert report.summary.pending == len(registry.METRICS)
+    assert [m.status for m in report.metrics] == [m.status for m in registry.METRICS]
+    assert all(m.value is None and m.verdict == "no_value" for m in report.metrics)
+    active = sum(m.status == "active" for m in registry.METRICS)
+    assert report.summary.pending == len(registry.METRICS) - active
+    assert report.summary.no_value == active
     assert report.summary.overall == "incomplete"
     assert report.run.seeds == [] and report.run.years == 0
     assert report.consistency_errors() == []
@@ -51,7 +54,7 @@ def test_validate_rejects_bad_files(tmp_path: Path) -> None:
     good = tmp_path / "good.json"
     main(["--out", str(good)])
     data = json.loads(good.read_text(encoding="utf-8"))
-    data["summary"]["pending"] = 0  # stale summary
+    data["summary"]["pending"] += 1  # stale summary
     good.write_text(json.dumps(data), encoding="utf-8")
     assert main(["--validate", str(good)]) == 1
 

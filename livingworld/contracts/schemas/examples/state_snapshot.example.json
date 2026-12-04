@@ -1,0 +1,38 @@
+{
+  "date": {
+    "month": 4,
+    "year": 2
+  },
+  "last_event_id": 6,
+  "provinces": [
+    {
+      "development": 5,
+      "id": 0,
+      "owner": 0
+    },
+    {
+      "development": 3,
+      "id": 1,
+      "owner": 0
+    },
+    {
+      "development": 2,
+      "id": 2,
+      "owner": null
+    }
+  ],
+  "realms": [
+    {
+      "capital": 0,
+      "founded_turn": 0,
+      "id": 0,
+      "name": "Crown of Vell",
+      "province_count": 2,
+      "tier": "crown"
+    }
+  ],
+  "schema": "livingworld.state_snapshot",
+  "schema_version": 1,
+  "turn": 15,
+  "world_id": "seed-11-0f3a9c2e"
+}

@@ -1,7 +1,33 @@
 # livingworld.viewers
 
 Read-only front ends for the headless engine: the Step 1 debug viewer now, and whatever Step 8
-picks (Godot or a web frontend over FastAPI/WebSockets) later. Step 0 holds only this skeleton.
+picks (Godot or a web frontend over FastAPI/WebSockets) later.
+
+## Debug viewer (Step 1)
+
+```
+python -m livingworld.viewers.debug --seed 1            # new in-memory world, opens the browser
+python -m livingworld.viewers.debug --seed 1 --dir worlds/s1 --play
+python -m livingworld.viewers.debug --open worlds/s1 --port 8766 --no-browser
+```
+
+A local page at http://127.0.0.1:8765/ (stdlib `ThreadingHTTPServer`, vanilla JS + canvas, no
+build step). Province map coloured by owner / terrain / development, click to inspect, live event
+feed with filters and caused-by links, and run controls (play, pause, step, speed, fast-forward,
+save). It is a tool, not the frontend (D-10).
+
+- `debug/server.py`: one **sim thread** owns the `LiveSession` and runs every call to it (the
+  session is single-threaded and holds a SQLite connection); HTTP threads hand work to it.
+  Wall-clock speed is measured here, never in the engine or api.
+- Binds 127.0.0.1 only, rejects foreign `Host` headers, and POSTs must be `application/json`.
+- Endpoints (JSON, contract types unless noted): `GET /api/status` (RunStatus), `/api/info`
+  (WorldInfo), `/api/map` (MapSnapshot), `/api/state` (StateSnapshot),
+  `/api/events?after_id=&limit=&types=a,b&type_prefix=&place=kind:id&actor=kind:id` (EventPage),
+  `/api/events/<id>` (EventRecord + derived `effects`), `/api/provinces/<id>` (viewer-only
+  composite: info, state, owner, recent events); `POST /api/run/{play,pause,step,speed,
+  fast_forward,save}` with bodies `{"turns": n}`, `{"turns_per_second": x|null}`,
+  `{"years": n}` / `{"turns": n}`. Errors are `{"error": {"code", "message"}}`.
+- Realm colour: hue = (id * 0.6180339887) mod 1, saturation 0.55, lightness 0.55.
 
 ## The import rule
 

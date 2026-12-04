@@ -1,0 +1,153 @@
+{
+  "$defs": {
+    "GameDate": {
+      "additionalProperties": true,
+      "description": "In-world date. ``month`` is 1..12.",
+      "properties": {
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "year": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "month",
+        "year"
+      ],
+      "type": "object"
+    },
+    "ProvinceState": {
+      "additionalProperties": true,
+      "properties": {
+        "development": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "development",
+        "id"
+      ],
+      "type": "object"
+    },
+    "RealmView": {
+      "additionalProperties": true,
+      "properties": {
+        "capital": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "founded_turn": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "province_count": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "tier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "capital",
+        "founded_turn",
+        "id",
+        "name",
+        "province_count",
+        "tier"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:state_snapshot:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Live province owners and development, and realms. Realm colours are derived by viewers from the realm id: hue = (id * 0.6180339887) mod 1. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "date": {
+      "$ref": "#/$defs/GameDate"
+    },
+    "last_event_id": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "provinces": {
+      "items": {
+        "$ref": "#/$defs/ProvinceState"
+      },
+      "type": "array"
+    },
+    "realms": {
+      "items": {
+        "$ref": "#/$defs/RealmView"
+      },
+      "type": "array"
+    },
+    "schema": {
+      "const": "livingworld.state_snapshot",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "turn": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "date",
+    "last_event_id",
+    "provinces",
+    "realms",
+    "schema",
+    "schema_version",
+    "turn",
+    "world_id"
+  ],
+  "title": "Living World state snapshot",
+  "type": "object"
+}

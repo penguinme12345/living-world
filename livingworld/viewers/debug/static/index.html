@@ -6,13 +6,14 @@
   <title>Living World - debug viewer</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="view-stories">
   <header id="bar">
     <strong>Living World</strong>
     <span id="world" class="muted"></span>
     <span id="date" class="date">-</span>
     <span id="run-state" class="pill">-</span>
     <span id="tps" class="muted"></span>
+    <nav id="views"><a href="#/stories" data-view="stories">Stories</a> <a href="#/map" data-view="map">Map</a></nav>
     <span class="spacer"></span>
     <button id="btn-play" title="Play / pause (space)">Play</button>
     <button id="btn-step" title="Advance one month">Step 1</button>
@@ -32,6 +33,7 @@
   </header>
   <div id="error" hidden></div>
   <main>
+    <section id="stories-pane"><p class="quiet" style="text-align:center;margin-top:80px;color:#8a8070">Gathering the news...</p></section>
     <section id="map-pane">
       <div class="toolbar">
         <label><input type="radio" name="mode" value="owner" checked> <span id="lbl-owner">Crown</span></label>
@@ -80,6 +82,7 @@
   <script src="/static/people.js"></script>
   <script src="/static/politics.js"></script>
   <script src="/static/intrigue.js"></script>
+  <script src="/static/stories.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

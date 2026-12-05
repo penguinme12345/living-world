@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from livingworld import __version__
 from livingworld.api.people import PeopleReads, entity_name
 from livingworld.api.politics import PoliticsReads, realm_debt
+from livingworld.api.stories import StoryReads
 from livingworld.contracts import (
     Border,
     EntityRef,
@@ -193,7 +195,7 @@ class _TitleReads(PeopleReads):
         return self._w
 
 
-class EventReads(PoliticsReads, PeopleReads):
+class EventReads(PoliticsReads, PeopleReads, StoryReads):
     """Event queries shared by WorldReader and LiveSession; every record gets read-time text."""
 
     _store: EventStore
@@ -209,10 +211,33 @@ class EventReads(PoliticsReads, PeopleReads):
             render_summary(record, self._name, self._world_for_names().config.vocabulary)
         )
 
-    def _page(self, page: EventPage) -> EventPage:
+    # -- secrecy: every public read hides secret material unless ``truth=True`` ---------------
+    _sec_ids: set[int]
+    _sec_upto: int
+
+    def secret_ids(self) -> set[int]:
+        """Ids of every secret event so far (kept incrementally; one small query per call)."""
+        if not hasattr(self, "_sec_ids"):
+            self._sec_ids, self._sec_upto = set(), 0
+        last = self._store.last_id()
+        if last > self._sec_upto:
+            self._sec_ids.update(self._store.secret_ids(self._sec_upto))
+            self._sec_upto = last
+        return self._sec_ids
+
+    def _clean(self, record: EventRecord, truth: bool) -> EventRecord:
+        """The record as a player sees it: no secret ids among its causes."""
+        if truth or not record.caused_by:
+            return record
+        sec = self.secret_ids()
+        if not any(c in sec for c in record.caused_by):
+            return record
+        return replace(record, caused_by=[c for c in record.caused_by if c not in sec])
+
+    def _page(self, page: EventPage, truth: bool = True) -> EventPage:
         return EventPage(
             world_id=page.world_id,
-            events=[self._text(r) for r in page.events],
+            events=[self._text(self._clean(r, truth)) for r in page.events],
             next_after_id=page.next_after_id,
         )
 
@@ -225,14 +250,18 @@ class EventReads(PoliticsReads, PeopleReads):
         type_prefix: str | None = None,
         place: EntityRef | None = None,
         actor: EntityRef | None = None,
+        truth: bool = False,
     ) -> EventPage:
         """Events with id > after_id, oldest first, at most ``limit`` (capped at 5000).
-        ``next_after_id`` is set while more matching events remain."""
+        ``next_after_id`` is set while more matching events remain. Secret events are left out
+        (and secret ids dropped from ``caused_by``) unless ``truth=True``."""
         return self._page(
             self._store.page(
-                after_id, limit, types=types, type_prefix=type_prefix, place=place, actor=actor
-            )
-        )
+                after_id, limit, types=types, type_prefix=type_prefix, place=place, actor=actor,
+                public_only=not truth,
+            ),
+            truth,
+        )  # fmt: skip
 
     def recent(
         self,
@@ -242,29 +271,44 @@ class EventReads(PoliticsReads, PeopleReads):
         actor: EntityRef | None = None,
         type_prefix: str | None = None,
         exclude_types: Sequence[str] | None = None,
+        truth: bool = False,
     ) -> list[EventRecord]:
         """The newest ``limit`` events, newest first (the viewer's follow feed). Optionally only
         those at ``place`` or involving ``actor`` (for example a house), of a type prefix, or
-        not of ``exclude_types``."""
+        not of ``exclude_types``. Secret events only with ``truth=True``."""
         return [
-            self._text(r)
+            self._text(self._clean(r, truth))
             for r in self._store.latest(
                 limit, place=place, actor=actor, type_prefix=type_prefix,
-                exclude_types=exclude_types,
+                exclude_types=exclude_types, public_only=not truth,
             )
         ]  # fmt: skip
 
-    def event(self, event_id: int) -> EventRecord | None:
+    def event(self, event_id: int, *, truth: bool = False) -> EventRecord | None:
         r = self._store.get(event_id)
-        return None if r is None else self._text(r)
+        if r is None or (not truth and r.visibility == "secret"):
+            return None
+        return self._text(self._clean(r, truth))
 
-    def causes(self, event_id: int) -> list[EventRecord]:
-        """The events listed in ``caused_by`` of ``event_id``."""
-        return [self._text(r) for r in self._store.causes(event_id)]
+    def causes(self, event_id: int, *, truth: bool = False) -> list[EventRecord]:
+        """The events listed in ``caused_by`` of ``event_id`` (secret ones only with truth)."""
+        if self.event(event_id, truth=truth) is None:
+            return []
+        return [
+            self._text(self._clean(r, truth))
+            for r in self._store.causes(event_id)
+            if truth or r.visibility == "public"
+        ]
 
-    def effects(self, event_id: int) -> list[EventRecord]:
+    def effects(self, event_id: int, *, truth: bool = False) -> list[EventRecord]:
         """Later events whose ``caused_by`` includes ``event_id``."""
-        return [self._text(r) for r in self._store.effects(event_id)]
+        if self.event(event_id, truth=truth) is None:
+            return []
+        return [
+            self._text(self._clean(r, truth))
+            for r in self._store.effects(event_id)
+            if truth or r.visibility == "public"
+        ]
 
     def last_event_id(self) -> int:
         return self._store.last_id()

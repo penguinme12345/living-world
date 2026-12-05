@@ -78,3 +78,44 @@ svg.web { width: 100%; background: #15171b; border: 1px solid var(--line); } svg
 svg.web .weff { stroke-width: 2; } svg.web .ally { stroke: #6fbf73; } svg.web .war { stroke: #e06c6c; stroke-dasharray: 4 3; }
 .truthbanner { background: #3a2a14; border: 1px dashed var(--accent); color: var(--accent); padding: 3px 6px; margin: 4px 0; font-size: 11px; }
 table.truth { border-left: 2px dashed var(--accent); } ol.beats { padding-left: 18px; } ol.beats li { margin: 3px 0; } .beatkind { color: var(--accent); margin-right: 4px; font-weight: 600; }
+
+/* ---- Stories front page: a quiet, readable history book ---- */
+#views a { margin-right: 6px; padding: 2px 8px; border-radius: 4px; color: var(--text); text-decoration: none; } #views a.on { background: #3a3f4a; color: var(--accent); }
+#stories-pane { display: none; flex: 1; overflow-y: auto; background: #f3eee3; color: #2a2620; font: 17px/1.6 Georgia, "Iowan Old Style", "Palatino Linotype", serif; }
+body.view-stories #stories-pane { display: block; } body.view-stories #map-pane, body.view-stories #side { display: none; }
+#stories-pane a { color: #7a3b1d; } #stories-pane .muted { color: #8a8070; }
+#stories-pane .page { max-width: 1240px; margin: 0 auto; padding: 28px 40px 60px; } #stories-pane .page.narrow { max-width: 760px; }
+#stories-pane .masthead { border-bottom: 3px double #b9ad94; margin-bottom: 26px; padding-bottom: 10px; text-align: center; }
+#stories-pane .masthead h1 { font-size: 44px; letter-spacing: .02em; margin: 0; font-weight: 600; }
+#stories-pane .dateline { font-style: italic; color: #6e6450; font-size: 15px; }
+#stories-pane .grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 44px; align-items: start; }
+#stories-pane h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .14em; color: #8a7a5c; border-bottom: 1px solid #d6cbb2; padding-bottom: 4px; margin: 28px 0 14px; font-weight: 600; }
+#stories-pane h2.sect { margin-top: 36px; } #stories-pane .arcs h2 { margin-top: 0; }
+#stories-pane .arc { padding: 16px 0 18px; border-bottom: 1px solid #ddd2ba; } #stories-pane .arc h3 { margin: 2px 0 6px; font-size: 24px; font-weight: 600; line-height: 1.25; }
+#stories-pane .arc.lead h3 { font-size: 34px; line-height: 1.15; } #stories-pane .arc h3 a { color: #2a2620; text-decoration: none; } #stories-pane .arc h3 a:hover { color: #7a3b1d; }
+#stories-pane .summary { margin: 0 0 8px; color: #3d372c; } #stories-pane .arc.lead .summary { font-size: 19px; }
+#stories-pane .kicker { text-transform: uppercase; letter-spacing: .12em; font-size: 11px; color: #9a4a22; font-family: system-ui, sans-serif; } #stories-pane .kicker.ended, #stories-pane .kicker.resolved { color: #7b7468; }
+#stories-pane .meta { font-size: 13px; color: #8a8070; font-family: system-ui, sans-serif; }
+#stories-pane .chip { display: inline-block; background: #e8dfca; color: #5a4a2c; border-radius: 10px; padding: 0 9px; margin: 2px 6px 2px 0; font-size: 13px; text-decoration: none; font-family: system-ui, sans-serif; }
+#stories-pane .chapcols { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; } #stories-pane .chapters h2 { margin-top: 0; }
+#stories-pane .chapter { margin-bottom: 14px; } #stories-pane .headline { font-size: 16px; line-height: 1.45; }
+#stories-pane .rail > * + * { margin-top: 22px; }
+#stories-pane .notable { background: #fbf8f0; border: 1px solid #d6cbb2; border-radius: 6px; padding: 18px 20px; box-shadow: 0 1px 0 #e8dfca; }
+#stories-pane .ncard { display: flex; gap: 14px; align-items: center; margin: 6px 0 10px; } #stories-pane .ncard h3 { margin: 0; font-size: 22px; }
+#stories-pane .portrait { width: 64px; height: 64px; border-radius: 50%; color: #fff; font-size: 26px; display: flex; align-items: center; justify-content: center; border: 3px solid #fbf8f0; box-shadow: 0 0 0 1px #b9ad94; flex: none; }
+#stories-pane .titles { font-style: italic; margin: 4px 0; } #stories-pane .wants { margin: 8px 0; background: #f1e8d2; padding: 8px 10px; border-left: 3px solid #b9803f; border-radius: 3px; }
+#stories-pane ul.plain, #stories-pane ol.plain { list-style: none; padding: 0; margin: 8px 0; } #stories-pane ul.plain li, #stories-pane ol.plain li { margin: 7px 0; font-size: 15px; line-height: 1.5; }
+#stories-pane .when { color: #8a7a5c; font-size: 12px; font-family: system-ui, sans-serif; margin-right: 6px; text-transform: uppercase; letter-spacing: .05em; }
+#stories-pane .feedlist { max-height: 420px; overflow-y: auto; padding-right: 8px; } #stories-pane .feedbox { background: #faf6ec; border: 1px solid #e2d8c0; border-radius: 6px; padding: 4px 16px 10px; }
+#stories-pane button { background: #7a3b1d; color: #fbf8f0; border: none; border-radius: 4px; padding: 6px 14px; font: 14px system-ui, sans-serif; cursor: pointer; } #stories-pane button:hover { background: #94481f; }
+#stories-pane .detailsbox { margin-top: 44px; border-top: 1px solid #d6cbb2; padding-top: 12px; font-family: system-ui, sans-serif; font-size: 14px; } #stories-pane .detailsbox summary { cursor: pointer; color: #8a7a5c; }
+#stories-pane table.wartable td, #stories-pane table.wartable th { color: #3d372c; border-color: #e2d8c0; }
+#stories-pane .arctitle { font-size: 40px; line-height: 1.15; margin: 8px 0 10px; font-weight: 600; } #stories-pane .summary.lead { font-size: 20px; }
+#stories-pane ol.storybeats { list-style: none; padding: 0; margin: 28px 0; border-left: 2px solid #d6cbb2; } #stories-pane ol.storybeats li { padding: 4px 0 18px 22px; position: relative; }
+#stories-pane ol.storybeats li::before { content: ""; position: absolute; left: -6px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: #b9803f; } #stories-pane ol.storybeats p { margin: 2px 0 4px; font-size: 18px; }
+#stories-pane .quiet { font-size: 19px; text-align: center; margin-top: 60px; }
+@media (max-width: 1000px) { #stories-pane .grid { grid-template-columns: 1fr; } #stories-pane .chapcols { grid-template-columns: 1fr; } }
+#stories-pane ol.storybeats li.turning::before { background: #8a3b2a; width: 14px; height: 14px; left: -8px; }
+#stories-pane ol.storybeats li.turning { background: #f6ecd9; border-radius: 0 6px 6px 0; }
+#stories-pane ul.goals { margin: 4px 0 0; padding-left: 18px; list-style: disc; } #stories-pane .whoami { font-style: italic; margin: 8px 0; }
+#stories-pane .arcs.ended h3 { font-size: 19px; opacity: 0.85; }

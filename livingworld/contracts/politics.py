@@ -17,6 +17,8 @@ from livingworld.contracts.people import PEOPLE_SCHEMA_VERSION, _Record
 POLITICS_SNAPSHOT_SCHEMA: Final = "livingworld.politics_snapshot"
 ECONOMY_VIEW_SCHEMA: Final = "livingworld.economy_view"
 STORY_BEATS_SCHEMA: Final = "livingworld.story_beats"
+STORY_ARCS_SCHEMA: Final = "livingworld.story_arcs"
+NOTABLE_SCHEMA: Final = "livingworld.notable"
 MAX_ARMIES_IN_SNAPSHOT: Final = 200
 
 
@@ -111,7 +113,7 @@ class FactionView(_Record):
     strength: float  # members' strength relative to the target's, 0..2
     formed_turn: int
     ended_turn: int | None
-    outcome: str | None  # independence | usurped | crushed | conceded | stale | leader_died
+    outcome: str | None  # independence | usurped | crushed | conceded | stale | leader_died | ...
     war: int | None = None
 
 
@@ -160,7 +162,7 @@ class SecretView(_Record):
 
     id: int
     kind: str  # scheme | murder | blackmail
-    event_id: int
+    event_id: int | None  # the scheme.started record (None in the public view)
     subject: int  # character the secret is about
     known_by: list[int]
     created_turn: int
@@ -235,6 +237,7 @@ class StoryBeat(_Record):
     subjects: list[SubjectRef]
     cause_events: list[int]
     text: str
+    secret: bool = False  # built from a secret event (shown only with ``truth=True``)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -244,4 +247,84 @@ class StoryBeatPage(_Record):
     world_id: str
     beats: list[StoryBeat] = field(default_factory=list)
     schema: str = STORY_BEATS_SCHEMA
+    schema_version: int = PEOPLE_SCHEMA_VERSION
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StoryArc(_Record):
+    """A running story: related beats grouped by a pure function over the log (Step 3c).
+
+    ``id`` is stable: ``"<kind>-<first event id>"`` never changes while the log only grows.
+    Arcs read the whole log (the narrator's truth view); ``secret`` marks arcs that include
+    hidden plots or disguised murders.
+    """
+
+    id: str
+    kind: str  # feud | revolt | betrayal | rise | fall | succession | unlikely_heir | war
+    status: str  # running | ended
+    title: str  # plain language, built from names
+    summary: str  # one or two sentences
+    subjects: list[SubjectRef]
+    beats: list[StoryBeat]  # oldest first; the first is the beginning, the last the latest turn
+    turning_point: int  # index into ``beats`` of the turning point
+    interest: int  # 0..100
+    started_turn: int
+    last_turn: int
+    ended_turn: int | None
+    started: GameDate
+    last: GameDate
+    secret: bool = False  # some beats come from hidden events (truth view): hide in a belief view
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StoryArcPage(_Record):
+    SCHEMA: ClassVar[str | None] = STORY_ARCS_SCHEMA
+
+    world_id: str
+    turn: int
+    arcs: list[StoryArc] = field(default_factory=list)  # most interesting first
+    names: dict[str, str] = field(default_factory=dict)
+    schema: str = STORY_ARCS_SCHEMA
+    schema_version: int = PEOPLE_SCHEMA_VERSION
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Goal(_Record):
+    """One thing a notable wants, in words (Step 3c)."""
+
+    kind: str  # crown | claim | revenge | heir | wealth | peace | war | rebellion | scheme (open)
+    text: str  # "Wants to win the Crown of Lian."
+    strength: float  # 0..1, the utility that put it on the list
+    secret: bool = False  # a hidden plan: viewers show it only in a truth view
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NotableMoment(_Record):
+    event_id: int
+    turn: int
+    date: GameDate
+    text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NotableView(_Record):
+    """Who a character is and what they want (``api.notable``)."""
+
+    SCHEMA: ClassVar[str | None] = NOTABLE_SCHEMA
+
+    id: int
+    name: str
+    house: int | None
+    house_name: str | None
+    sex: str
+    age: int
+    living: bool
+    traits: list[str]
+    titles: list[str]  # "Ruler of the Crown of Lian"
+    who: str  # one sentence
+    wants: list[Goal]  # strongest first
+    history: list[NotableMoment]  # their own story, oldest first
+    arcs: list[str]  # ids of story arcs they are part of
+    names: dict[str, str] = field(default_factory=dict)
+    schema: str = NOTABLE_SCHEMA
     schema_version: int = PEOPLE_SCHEMA_VERSION

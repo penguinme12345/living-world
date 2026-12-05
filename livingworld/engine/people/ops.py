@@ -3,6 +3,7 @@ house-extinction bookkeeping. Rolls draw from the calling system's RNG stream.""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -25,6 +26,21 @@ TRAIT_PAIRS: tuple[tuple[str, str], ...] = (
     ("long-memoried", "forgetful"),
 )
 INHERIT_TRAIT = 0.35
+#: poles from different pairs that still contradict each other (never held together)
+CROSS_CONFLICTS: frozenset[frozenset[str]] = frozenset({frozenset({"bold", "meek"})})
+
+
+def conflicts(trait: str, held: Iterable[str]) -> bool:
+    return any(frozenset({trait, h}) in CROSS_CONFLICTS for h in held)
+
+
+def coherent(traits: Iterable[str]) -> list[str]:
+    """``traits`` without any pole that contradicts an earlier one."""
+    out: list[str] = []
+    for t in traits:
+        if not conflicts(t, out):
+            out.append(t)
+    return out
 
 
 def roll_traits(rng: np.random.Generator, parents: tuple[Character, ...] = ()) -> list[str]:
@@ -35,7 +51,12 @@ def roll_traits(rng: np.random.Generator, parents: tuple[Character, ...] = ()) -
     for pi, (lo, hi) in enumerate(TRAIT_PAIRS):
         for parent in parents:
             for pole in (lo, hi):
-                if pole in parent.traits and pi not in chosen and rng.random() < INHERIT_TRAIT:
+                if (
+                    pole in parent.traits
+                    and pi not in chosen
+                    and rng.random() < INHERIT_TRAIT
+                    and not conflicts(pole, chosen.values())
+                ):
                     chosen[pi] = pole
     order = list(rng.permutation(len(TRAIT_PAIRS)))
     for pi in order:
@@ -43,7 +64,10 @@ def roll_traits(rng: np.random.Generator, parents: tuple[Character, ...] = ()) -
             break
         pi = int(pi)
         if pi not in chosen:
-            chosen[pi] = TRAIT_PAIRS[pi][int(rng.integers(0, 2))]
+            pole = TRAIT_PAIRS[pi][int(rng.integers(0, 2))]
+            if conflicts(pole, chosen.values()):
+                pole = TRAIT_PAIRS[pi][1 - TRAIT_PAIRS[pi].index(pole)]
+            chosen[pi] = pole
     keep = sorted(chosen)[:5]
     return [chosen[i] for i in keep]
 

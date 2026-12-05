@@ -27,6 +27,8 @@ const S = {
   follow: null, followEvents: [],
   // Step 3: wars, armies and map overlays (politics.js)
   pol: { wars: [], armies: [], unavailable: false }, overlay: null, showArmies: true, warFocus: null,
+  view: "stories",
+  truthPage: false, stories: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -308,9 +310,11 @@ function kvTable(rows) {
   return table;
 }
 
+// Links made on a debug-truth page open the event with the truth flag; every other link is public.
 function eventLink(id, label) {
   const a = el("a", label || "#" + id);
-  a.addEventListener("click", () => showEvent(id).catch(showError));
+  const truth = S.truthPage;
+  a.addEventListener("click", () => { S.truthPage = truth; showEvent(id).catch(showError); });
   return a;
 }
 
@@ -409,7 +413,7 @@ async function loadProvince(id) {
 }
 
 async function showEvent(id) {
-  const e = await api("/api/events/" + id);
+  const e = await api("/api/events/" + id + (S.truthPage ? "?truth=1" : ""));
   const links = (ids) => {
     const span = el("span");
     if (!ids || !ids.length) { span.textContent = "-"; return span; }

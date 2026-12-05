@@ -55,7 +55,7 @@ class IntrigueSession(PoliticalSession):
             return f"Scheme {id_}"
         return super()._display(kind, id_)
 
-    def politics(self) -> PoliticsSnapshot:
+    def politics(self, *, truth: bool = False) -> PoliticsSnapshot:
         base = super().politics()
         war = replace(base.wars[0], joined=[101])
         return replace(
@@ -80,17 +80,19 @@ class IntrigueSession(PoliticalSession):
                 UprisingView(id=0, province=2, strength=3, began_turn=30, ends_turn=40,
                              outcome=None),
             ],
-            schemes=[
+            schemes=[] if not truth else [
                 SchemeView(id=0, kind="murder", schemer=3, target=2, accomplices=[],
                            started_turn=40, ends_turn=50, outcome=None),
             ],
-            secrets=[
+            secrets=[] if not truth else [
                 SecretView(id=0, kind="scheme", event_id=self.secret_event, subject=3,
                            known_by=[3, 5], created_turn=40, exposed_turn=None),
             ],
         )  # fmt: skip
 
-    def story_beats(self, after_turn: int = 0, limit: int = 200) -> StoryBeatPage:
+    def story_beats(
+        self, after_turn: int = 0, limit: int = 200, *, truth: bool = False
+    ) -> StoryBeatPage:
         self._touch()
         beat = StoryBeat(
             beat="usurpation", turn=30, date=GameDate.from_turn(30, first_year=1),
@@ -123,7 +125,8 @@ def test_factions_crises_uprisings(iviewer: Any) -> None:
 
 
 def test_intrigue_is_marked_truth_and_names_knowers(iviewer: Any) -> None:
-    status, d = iviewer.get("/api/intrigue")
+    assert iviewer.get("/api/intrigue")[0] == 403  # the truth view is opt-in
+    status, d = iviewer.get("/api/intrigue?truth=1")
     assert status == 200 and d["truth"] is True
     assert d["schemes"][0]["known_by"] == [3, 5] and d["secrets"][0]["known_by"] == [3, 5]
     assert d["secrets"][0]["scheme"] == 0
@@ -135,7 +138,7 @@ def test_secret_events_stay_out_of_public_views(iviewer: Any) -> None:
     types = [e["type"] for e in iviewer.get("/api/events?limit=500")[1]["events"]]
     assert "scheme.started" not in types
     page = iviewer.get("/api/events?limit=500")[1]
-    assert page["scanned"] > len(page["events"]) and page["scanned_to"] == sid
+    assert sid not in [e["id"] for e in page["events"]]  # the api never hands the viewer secrets
     assert "scheme.started" not in [
         e["type"] for e in iviewer.get("/api/events?latest=100")[1]["events"]
     ]
@@ -148,7 +151,8 @@ def test_secret_events_stay_out_of_public_views(iviewer: Any) -> None:
     assert sid not in [e["id"] for e in iviewer.get("/api/provinces/2")[1]["recent_events"]]
     truth = iviewer.get("/api/events?actor=scheme:0&latest=50&truth=1")[1]["events"]
     assert [e["id"] for e in truth] == [sid] and truth[0]["text"].startswith("Dara Orrin")
-    assert iviewer.get(f"/api/events/{sid}")[0] == 200  # the debug page links straight to it
+    assert iviewer.get(f"/api/events/{sid}")[0] == 404  # secret records are not public
+    assert iviewer.get(f"/api/events/{sid}?truth=1")[0] == 200  # the debug page links with the flag
 
 
 def test_beats(iviewer: Any) -> None:
@@ -162,7 +166,7 @@ def test_endpoints_without_step3b_lists_are_empty_not_errors(
     pviewer: Any,  # noqa: F811
     viewer: Any,
 ) -> None:
-    for path in ("/api/alliances", "/api/factions", "/api/intrigue"):
+    for path in ("/api/alliances", "/api/factions", "/api/intrigue?truth=1"):
         status, d = pviewer.get(path)
         assert status == 200
         assert not any(d[k] for k in d if k in ("alliances", "factions", "schemes", "secrets"))

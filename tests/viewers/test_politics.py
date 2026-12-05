@@ -51,7 +51,7 @@ class PoliticalSession(FakeSession):
             ("battle.fought", {"winner": {"kind": "army", "id": 1}}),
             ("siege.began", {}),
             ("siege.fell", {}),
-            ("war.ended", {"outcome": "attacker_victory", "years": 0}),
+            ("war.ended", {"war": 0, "outcome": "attacker_victory", "years": 0}),
         ):
             actors = [war, ActorRef(kind="army", id=0, role="army"),
                       ActorRef(kind="army", id=0, role="attacker_army"),
@@ -97,7 +97,7 @@ class PoliticalSession(FakeSession):
             names={},
         )  # fmt: skip
 
-    def politics(self) -> PoliticsSnapshot:
+    def politics(self, *, truth: bool = False) -> PoliticsSnapshot:
         self._touch()
         army = ArmyView(
             id=0, war=0, party=100, realm=0, owner=2, commander=2, strength=400,

@@ -197,7 +197,8 @@ function intrigueTables(schemes, secrets) {
 }
 
 async function pageIntrigue() {
-  const d = await api("/api/intrigue");
+  S.truthPage = true;  // the only page that asks for secrets; its event links do too
+  const d = await api("/api/intrigue?truth=1");
   learnNames(d.names);
   const schemes = d.schemes.slice(-60).reverse();
   const secrets = d.secrets.slice(-60).reverse();
@@ -242,18 +243,6 @@ async function characterPolitics(id) {
       ul.append(li);
     }
     box.append(section("Marriage politics", ul));
-  }
-  let it = null;
-  try { it = await api("/api/intrigue"); } catch (_) { /* older world */ }
-  if (it) {
-    learnNames(it.names);
-    const schemes = it.schemes.filter((x) => x.schemer === id || x.target === id || (x.known_by || []).includes(id));
-    const secrets = it.secrets.filter((x) => x.subject === id || (x.known_by || []).includes(id));
-    if (schemes.length || secrets.length) {
-      const wrap = el("div");
-      wrap.append(truthBanner(), ...intrigueTables(schemes, secrets));
-      box.append(section("Intrigue (debug truth)", wrap));
-    }
   }
   if (box.children.length) { $("panel").append(box); resolveNames($("panel")); }
 }

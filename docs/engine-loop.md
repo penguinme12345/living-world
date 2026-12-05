@@ -7,14 +7,14 @@ here. Code: `livingworld/engine/`, `livingworld/eventlog/`, `livingworld/api/`.
 
 `Simulation.create(WorldConfig(seed=...), world_dir=None | path)`:
 
-1. **Worldgen** (`engine/worldgen/`, `GENERATOR_VERSION = 1`), deterministic from the config.
+1. **Worldgen** (`engine/worldgen/`, `GENERATOR_VERSION = 2`), deterministic from the config.
    Fractal value noise with a continent falloff, sea level by quantile, sea/lake labelling,
    priority-flood depression filling, D8 flow and accumulation, rivers, moisture, temperature,
    terrain (`sea, lake, plains, forest, hills, mountains, marsh, saltflat, steppe`), fertility.
    Provinces: farthest-point seeds (denser on fertile land), Dijkstra growth whose borders follow
    ridges and rivers, small provinces merged, retried until the count is within 0.75x..1.5x of
    `province_target` (150..300 for the default 200). Names come from phonotactic templates
-   with a blocklist (`engine/data/`). Takes about 0.3-0.6 s at the default size.
+   with a blocklist (`engine/data/`). Version 2 (Step 3 names pass) gives different province names, and so a different `map_hash`, than version 1 for the same seed; worlds saved under version 1 still load (their static files are read from disk) but cannot be rebuilt from the log alone. Takes about 0.3-0.6 s at the default size.
 2. **Genesis** (turn 0, before the first step): `world.created`, then `realm_count` (12)
    `realm.founded` events: ruler-less Crowns whose capitals are spread by farthest-point
    sampling over mainland provinces; every province joins the nearest capital by graph distance
@@ -172,8 +172,21 @@ that serves HTTP runs one sim thread that makes every call, and request threads 
 - `WorldReader.open(dir)`: `info()`, `map()`, `state()` from the last save (re-read when
   `world.json` changes); events live from the log. Safe while another process runs the world.
 - Both: `events(after_id=0, limit=500, *, types=None, type_prefix=None, place=None,
-  actor=None) -> EventPage`, `recent(limit=50, *, place=None) -> list[EventRecord]` (newest
-  first), `event(id) -> EventRecord | None`, `causes(id)`, `effects(id)`, `last_event_id()`.
+  actor=None, truth=False) -> EventPage`, `recent(limit=50, *, place=None, truth=False) ->
+  list[EventRecord]` (newest first), `event(id, *, truth=False) -> EventRecord | None`,
+  `causes(id)`, `effects(id)`, `last_event_id()`.
+- **Secrecy is owned by the api.** Every public read (`events`, `recent`, `event`, `causes`,
+  `effects`, `character`, `characters`, `chronicle`, `politics`, `war`, `story_beats`/`beats`,
+  `story_arcs`, `notable`) takes `truth: bool = False`. By default secret events are absent
+  (a secret id is also dropped from any public event's `caused_by`), character opinions that rest
+  on a secret and forged claims are hidden, `PoliticsSnapshot.schemes`/`.secrets` list only
+  exposed ones, a murder's death shows only its apparent cause, and arcs, beats and goals are
+  built from public events only. `truth=True` is the narrator/debug view. The engine helps:
+  a murder's public `character.died` carries only the apparent cause and no secret `caused_by`
+  (the secret `scheme.succeeded` points at it via `details.death`), and opinions that follow
+  from a secret are secret events.
+- `story_arcs` and `story_beats` are incremental: the reader keeps a builder per
+  (kind, truth) and feeds only events logged since the last call.
   Every record carries `text`. Pages hold at most 5000 events; follow `next_after_id`.
 
 ## Economy and war (Step 3a, 3b)
@@ -189,3 +202,15 @@ Tuning lives in `engine/data/politics.json`. Conquest at peace is `title.passed(
 plus `title.liege_changed`; a Crown that loses its last province passes to the winner, so no
 title is ever without a holder. Minds read the world only through `Knowledge` (typed helpers,
 `believes(Fact)`), which later lets a mind see a false picture.
+
+## Step 3 gate fixes
+
+Secession cannot take the liege's capital and a new Crown gets a name no other Crown has.
+Execution after a discovered plot needs jurisdiction (the plotter is the discoverer's sworn man or
+house kin); otherwise the discoverer only holds a grudge. Kin of an executed plotter gain a public
+`kin_executed` grudge; kin of a murder victim gain a secret `murdered_kin` grudge when a rumour
+reaches them; children inherit both at 70% (`systems/succession.inherit_grudges`). Ambitious
+rulers may drop a pact with a weak ally (`systems/diplomacy.betrayals`, one roll per pact a year).
+A man with an open loan does not leave court. A faction whose leader becomes the liege dissolves
+(`leader_crowned`); a target with no holder dissolves it (`no_liege`); no ultimatum is given
+while the Crown is at war.

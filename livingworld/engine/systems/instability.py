@@ -185,15 +185,25 @@ def _secede(ctx: TurnContext, f) -> bool:  # type: ignore[no-untyped-def]
     holds: list[int] = []
     for t in marches:
         holds += _subtree_holds(ps, t)
-    holds = sorted(set(holds))
+    d = ps.titles[crown]
+    liege_capital = world.realms[d.realm].capital if d.realm is not None else None
+    holds = sorted(set(holds) - {liege_capital})  # the liege keeps his own capital
     if not holds:
         return False
     seat = ps.titles[leader_marches[0]]
     capital = seat.holds[0] if seat.holds and seat.holds[0] in holds else holds[0]
     realm_id = len(world.realms)
     tid = len(ps.titles)
-    name = f"{world.config.vocabulary['crown']} of {world.provinces[capital].name}"
-    d = ps.titles[crown]
+    taken = {t.name for t in ps.titles if t.tier == 2}
+    crown_word = world.config.vocabulary["crown"]
+    name = next(
+        (
+            f"{crown_word} of {world.provinces[h].name}"
+            for h in [capital, *holds]
+            if f"{crown_word} of {world.provinces[h].name}" not in taken
+        ),
+        f"{crown_word} of {world.provinces[capital].name} Reach",
+    )
     realm_ev = ctx.emit(
         "realm.founded",
         actors=[ActorRef(kind="realm", id=realm_id, role="subject")],
@@ -271,12 +281,16 @@ def run_factions(ctx: TurnContext) -> None:
             continue
         crown = f.target
         liege = ps.titles[crown].holder
-        if not ps.characters[f.leader].living or liege is None:
+        if not ps.characters[f.leader].living or liege is None or liege == f.leader:
+            why = (
+                "leader_died" if not ps.characters[f.leader].living
+                else "no_liege" if liege is None else "leader_crowned"
+            )  # fmt: skip
             ctx.emit(
                 "faction.dissolved",
                 actors=_faction_actors(ctx, f),
-                details={"faction": fid, "reason": "leader_died"},
-                summary_params={"reason": "leader_died"},
+                details={"faction": fid, "reason": why},
+                summary_params={"reason": why},
             )
             continue
         if turn - f.formed_turn > STALE_YEARS * 12 or not _march_titles(ctx, f.leader, crown):
@@ -293,6 +307,8 @@ def run_factions(ctx: TurnContext) -> None:
         strength = _strength(ctx, members, crown)
         if strength < mind.ULTIMATUM_STRENGTH:
             continue
+        if any(pol.wars_of(t) for t in rules.crowns_of(world, liege)):
+            continue  # a Crown at war cannot be seceded from: wait, no new ultimatum
         k = ctx.knowledge(liege)
         noise = float(ctx.rng.uniform(-1.0, 1.0))
         ult = ctx.emit(

@@ -68,10 +68,14 @@ def choose_call_answer(
     return False, "unwilling"
 
 
-def consider_betrayal(k: Knowledge, ruler: int, ally_ruler: int) -> bool:
+def consider_betrayal(k: Knowledge, ruler: int, ally_ruler: int, ratio: float = 1.0) -> bool:
     """Would ``ruler`` break a pact to attack an ally he can beat? Cold, grasping or proud
-    rulers do; warm ones never."""
+    rulers do; warm ones never. An ambitious ruler (bold, grasping, proud) also turns on an
+    ally that has grown weak (his own host at least 1.4 times the ally's), kin or no."""
     traits = k.traits(ruler)
     if "warm" in traits or "open-handed" in traits or "meek" in traits:
         return False
+    ambitious = "bold" in traits or "grasping" in traits or "proud" in traits
+    if ambitious and ratio >= 1.4 and k.opinion(ruler, ally_ruler) <= 70:
+        return True
     return k.opinion(ruler, ally_ruler) <= 45

@@ -1,0 +1,188 @@
+{
+  "$defs": {
+    "GameDate": {
+      "additionalProperties": true,
+      "description": "In-world date. ``month`` is 1..12.",
+      "properties": {
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "year": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "month",
+        "year"
+      ],
+      "type": "object"
+    },
+    "Goal": {
+      "additionalProperties": true,
+      "description": "One thing a notable wants, in words (Step 3c).",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "boolean"
+        },
+        "strength": {
+          "type": "number"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "strength",
+        "text"
+      ],
+      "type": "object"
+    },
+    "NotableMoment": {
+      "additionalProperties": true,
+      "properties": {
+        "date": {
+          "$ref": "#/$defs/GameDate"
+        },
+        "event_id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "turn": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "date",
+        "event_id",
+        "text",
+        "turn"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:notable_view:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Who a character is and what they want (``api.notable``).",
+  "properties": {
+    "age": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "arcs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/NotableMoment"
+      },
+      "type": "array"
+    },
+    "house": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "house_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "id": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "living": {
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string"
+    },
+    "names": {
+      "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+      "type": "object"
+    },
+    "schema": {
+      "const": "livingworld.notable",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "sex": {
+      "type": "string"
+    },
+    "titles": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "traits": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "wants": {
+      "items": {
+        "$ref": "#/$defs/Goal"
+      },
+      "type": "array"
+    },
+    "who": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "age",
+    "arcs",
+    "history",
+    "house",
+    "house_name",
+    "id",
+    "living",
+    "name",
+    "sex",
+    "titles",
+    "traits",
+    "wants",
+    "who"
+  ],
+  "title": "Living World notable view",
+  "type": "object"
+}

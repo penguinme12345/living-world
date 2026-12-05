@@ -184,6 +184,14 @@ class EventStore:
         row = self._conn.execute("SELECT MAX(id) FROM events").fetchone()
         return int(row[0] or 0)
 
+    def secret_ids(self, after_id: int = 0) -> list[int]:
+        """Ids of secret events with id > ``after_id``, ascending."""
+        rows = self._conn.execute(
+            "SELECT id FROM events WHERE id > ? AND visibility = 'secret' ORDER BY id",
+            (int(after_id),),
+        )
+        return [int(r[0]) for r in rows]
+
     def count(self) -> int:
         return int(self._conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
 
@@ -202,11 +210,14 @@ class EventStore:
         place: EntityRef | None = None,
         actor: EntityRef | None = None,
         exclude_types: Sequence[str] | None = None,
+        public_only: bool = False,
     ) -> EventPage:
         """Events with id > after_id, ascending. ``next_after_id`` is set while more remain."""
         limit = max(1, min(int(limit), MAX_PAGE))
         where = ["id > ?"]
         args: list[object] = [int(after_id)]
+        if public_only:
+            where.append("visibility = 'public'")
         if types:
             where.append(f"type IN ({','.join('?' * len(types))})")
             args.extend(types)
@@ -239,11 +250,12 @@ class EventStore:
         actor: EntityRef | None = None,
         type_prefix: str | None = None,
         exclude_types: Sequence[str] | None = None,
+        public_only: bool = False,
     ) -> list[EventRecord]:
         """The newest ``limit`` events, newest first, optionally only those at ``place`` or
         involving ``actor``, of a type prefix, or not of ``exclude_types``."""
         limit = max(1, min(int(limit), MAX_PAGE))
-        where: list[str] = []
+        where: list[str] = ["visibility = 'public'"] if public_only else []
         args: list[object] = []
         if place is not None:
             where.append("place_kind = ? AND place_id = ?")

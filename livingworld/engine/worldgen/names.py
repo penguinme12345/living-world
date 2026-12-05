@@ -41,6 +41,65 @@ def blocklist() -> tuple[frozenset[str], tuple[str, ...]]:
     return frozenset(whole), tuple(subs)
 
 
+VOWEL_LETTERS: Final = "aeiouy"
+_PLOSIVES: Final = frozenset("bdgkpt")
+_ALLOWED_PAIRS: Final = frozenset({"ck", "pt", "kt"})
+_SOFT: Final = frozenset("lrnmshwv")
+
+
+def pronounceable(name: str) -> bool:
+    """Quality rules for generated names (placeholder lore, not any real language).
+
+    No three vowels in a row, at most one two-vowel digraph, no run of more than three
+    consonants (and a three-run needs a soft middle), no two plosives side by side (ck, pt, kt
+    excepted), no letter three times running, no three-letter piece used twice, and a name
+    cannot end in a plosive pair or start with an unvoiced cluster of plosives.
+    """
+    low = name.lower()
+    if not 4 <= len(low) <= 9 or low[0] == low[1] or "x" in low[:-1] or low[-1] in "bgpkc":
+        return False
+    cv = [low[i : i + 2] for i in range(len(low) - 1)
+          if low[i] not in VOWEL_LETTERS and low[i + 1] in VOWEL_LETTERS]  # fmt: skip
+    if len(cv) != len(set(cv)):
+        return False  # a syllable repeats (Fufu, Mimi)
+    runs: list[tuple[bool, str]] = []
+    for ch in low:
+        v = ch in VOWEL_LETTERS
+        if runs and runs[-1][0] == v:
+            runs[-1] = (v, runs[-1][1] + ch)
+        else:
+            runs.append((v, ch))
+    if sum(1 for v, _ in runs if v) > 3:
+        return False  # at most three syllables
+    digraphs = 0
+    for is_vowel, run in runs:
+        if is_vowel:
+            if len(run) > 2:
+                return False
+            if len(run) == 2:
+                digraphs += 1
+                if run[0] == run[1] and run[0] in "aiuy":
+                    return False
+        else:
+            if len(run) > 3 or (len(run) == 3 and run[1] not in _SOFT):
+                return False
+            if "z" in run and ("s" in run or "x" in run):
+                return False
+            for i in range(len(run) - 1):
+                pair = run[i : i + 2]
+                if pair[0] in _PLOSIVES and pair[1] in _PLOSIVES and pair not in _ALLOWED_PAIRS:
+                    return False
+    if digraphs > 1 or low.count("sh") > 1:
+        return False
+    for i in range(1, len(low)):
+        if low[i] == "h" and low[i - 1] not in VOWEL_LETTERS and low[i - 1] not in "sctpkg":
+            return False
+    if any(low[i] == low[i + 1] == low[i + 2] for i in range(len(low) - 2)):
+        return False
+    pieces = [low[i : i + 3] for i in range(len(low) - 2)]
+    return len(pieces) == len(set(pieces))
+
+
 def is_blocked(name: str) -> bool:
     whole, subs = blocklist()
     low = name.lower()
@@ -78,7 +137,12 @@ class NameStyle:
 def unique_name(style: NameStyle, rng: np.random.Generator, used: set[str]) -> str:
     for _ in range(MAX_TRIES):
         name = style.raw_name(rng)
-        if NAME_PATTERN.match(name) and not is_blocked(name) and name.lower() not in used:
+        if (
+            NAME_PATTERN.match(name)
+            and pronounceable(name)
+            and not is_blocked(name)
+            and name.lower() not in used
+        ):
             used.add(name.lower())
             return name
     raise RuntimeError(f"could not generate a unique {style.template} name")

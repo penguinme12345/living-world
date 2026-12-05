@@ -6,7 +6,13 @@ import numpy as np
 
 from livingworld.engine.people.state import PeopleState
 from livingworld.engine.rng import rng_for
-from livingworld.engine.worldgen.names import NAME_PATTERN, NameStyle, is_blocked, phonology
+from livingworld.engine.worldgen.names import (
+    NAME_PATTERN,
+    NameStyle,
+    is_blocked,
+    phonology,
+    pronounceable,
+)
 
 FEMALE_ENDINGS = ("a", "ia", "wyn", "ie", "en")
 VOWELS = "aeiouy"
@@ -36,7 +42,7 @@ def given_name(
         name = style.raw_name(rng)
         if sex == "female" and name[-1].lower() not in VOWELS:
             name += FEMALE_ENDINGS[int(rng.integers(len(FEMALE_ENDINGS)))]
-        if NAME_PATTERN.match(name) and not is_blocked(name):
+        if NAME_PATTERN.match(name) and pronounceable(name) and not is_blocked(name):
             return name
     return name
 
@@ -52,6 +58,11 @@ def new_house_name(
     style = _style(ps, seed, cultures, culture)
     for _ in range(MAX_TRIES):
         name = style.raw_name(rng)
-        if NAME_PATTERN.match(name) and not is_blocked(name) and name.lower() not in ps.house_names:
+        if (
+            NAME_PATTERN.match(name)
+            and pronounceable(name)
+            and not is_blocked(name)
+            and name.lower() not in ps.house_names
+        ):
             return name
     raise RuntimeError("could not generate a unique house name")

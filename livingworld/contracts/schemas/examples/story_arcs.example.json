@@ -1,0 +1,63 @@
+{
+  "arcs": [
+    {
+      "beats": [
+        {
+          "beat": "betrayal",
+          "cause_events": [
+            4
+          ],
+          "date": {
+            "month": 4,
+            "year": 2
+          },
+          "secret": false,
+          "subjects": [
+            {
+              "id": 2,
+              "kind": "character"
+            }
+          ],
+          "text": "Corin broke faith with his brother.",
+          "turn": 15
+        }
+      ],
+      "ended_turn": null,
+      "id": "feud-2",
+      "interest": 64,
+      "kind": "feud",
+      "last": {
+        "month": 4,
+        "year": 2
+      },
+      "last_turn": 15,
+      "secret": false,
+      "started": {
+        "month": 4,
+        "year": 2
+      },
+      "started_turn": 15,
+      "status": "running",
+      "subjects": [
+        {
+          "id": 2,
+          "kind": "character"
+        }
+      ],
+      "summary": "Two brothers will not share a hall.",
+      "title": "The feud of Corin and Aldric",
+      "turning_point": 0
+    }
+  ],
+  "names": {
+    "character:0": "Aldric Vell",
+    "character:1": "Bera",
+    "character:2": "Corin Vell",
+    "house:0": "House Vell",
+    "title:2": "Crown of Vell"
+  },
+  "schema": "livingworld.story_arcs",
+  "schema_version": 1,
+  "turn": 15,
+  "world_id": "seed-11-0f3a9c2e"
+}

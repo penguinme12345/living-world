@@ -79,6 +79,7 @@ def _strongest_vassal(ctx: TurnContext, crown: Title, dead_id: int) -> int | Non
     return max(sorted(counts), key=lambda h: (counts[h], -h))
 
 
+KEPT_CROWNS = 3  # an heir keeps at most this many Crowns of a union when vassals can take the rest
 UNION_CROWNS = 4  # a union of this many Crowns is divided among the children at death
 
 
@@ -103,22 +104,27 @@ def plan_estate(
             pool = [c for c in child_lines[1:]]
             holder_of: dict[int, int] = {primary.id: heir}
             out.append((primary, heir, "inheritance"))
+            crowns_seen = 1 if primary.tier == CROWN else 0
             for t in titles[1:]:
                 parent = t.de_jure_liege
+                reason = None
+                if t.tier == CROWN:
+                    crowns_seen += 1
                 if parent in holder_of and parent != primary.id:
                     recipient = holder_of[parent]
                 elif pool:
                     recipient = pool.pop(0)
                 else:
                     recipient = heir
+                    if t.tier == CROWN and crowns_seen > KEPT_CROWNS:
+                        # an empire is too big for one heir: the strongest vassal takes it
+                        v = _strongest_vassal(ctx, t, dead.id)
+                        if v is not None:
+                            recipient, reason = v, "vassal_elevated"
                 holder_of[t.id] = recipient
-                out.append(
-                    (
-                        t,
-                        recipient,
-                        "partition" if recipient != heir and not union else "inheritance",
-                    )
-                )
+                if reason is None:
+                    reason = "partition" if recipient != heir and not union else "inheritance"
+                out.append((t, recipient, reason))
         return out, [c for c in order[1:]]
     # no heir
     if primary.tier == CROWN:

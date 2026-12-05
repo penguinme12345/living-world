@@ -27,7 +27,49 @@ def run(ctx: TurnContext) -> None:
         if dead.titles:
             law.resolve_estate(ctx, cid, ev.id)
         inherit_gold(ctx, cid, prim_id, ev.id)
+        inherit_grudges(ctx, cid, ev.id)
     ops.sweep_extinct(ctx)
+
+
+GRUDGE_REASONS = ("murdered_kin", "kin_executed", "betrayed", "exposed", "dispossessed")
+GRUDGE_SHARE = 0.7
+GRUDGE_FLOOR = 25
+
+
+def inherit_grudges(ctx: TurnContext, cid: int, death: int) -> None:
+    """A grudge for a slain kinsman passes to the dead man's living children (weaker)."""
+    ps = ctx.world.people
+    dead = ps.characters[cid]
+    heirs = [k for k in dead.children if ps.characters[k].living][:2]
+    if not heirs:
+        return
+    for o in list(dead.opinions):
+        if o[2] not in GRUDGE_REASONS or o[1] > -GRUDGE_FLOOR:
+            continue
+        if not ps.characters[o[0]].living:
+            continue
+        for h in heirs:
+            if h == o[0]:
+                continue
+            ctx.emit(
+                "opinion.formed",
+                actors=[
+                    *ops.char_actors(ps, h, "character", "house"),
+                    ActorRef(kind="character", id=o[0], role="target"),
+                ],
+                details={
+                    "character": h,
+                    "target": o[0],
+                    "value": int(o[1] * GRUDGE_SHARE),
+                    "reason": o[2],
+                    "half_life": float(o[4]),
+                    "inherited_from": cid,
+                },
+                caused_by=[death],
+                visibility="secret" if o[2] == "murdered_kin" else "public",
+                summary_params={"reason": o[2], "value": int(o[1] * GRUDGE_SHARE)},
+                summary_key=f"opinion.formed.{o[2]}",
+            )
 
 
 def inherit_gold(ctx: TurnContext, cid: int, primary: int | None, death: int) -> None:

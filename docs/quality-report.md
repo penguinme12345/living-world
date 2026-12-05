@@ -114,7 +114,7 @@ inside).
 **Largest event-type share.** Catches one system dominating the world (the old CivSim was 88% war).
 
 - How computed: Per seed: count events by type over the whole run, excluding bookkeeping types (`calendar.*`, `treasury.settled`, `realm.year_tallied`, listed in `detail.excluded_types`); largest count divided by the rest. `detail.top_type` names the type. Headline: worst seed.
-- Unit: `share`; aggregation: `max_over_seeds`; introduced in step 1; gate metric: no (measured from Step 1, gating from Step 3)
+- Unit: `share`; aggregation: `max_over_seeds`; introduced in step 1; gate metric: yes (a gate since the Step 3 gate pass)
 - Proposed band: no lower bound, max 0.30
 - Why: The old CivSim spent 88% of civ-turns at war. 30% (Step 3 decision) still lets one routine type lead (births and deaths are naturally common) without one system drowning the rest. Step 1 decided: bookkeeping (calendar) types are excluded, and
   the metric does not gate until Step 3, because Step 1 has only harvests and development
@@ -227,8 +227,8 @@ inside).
 
 **Distinct event types per century.** Catches worlds that only do a few things.
 
-- How computed: Number of distinct event types seen in each 100-year window, averaged over windows.
-- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 3; gate metric: no
+- How computed: Number of distinct event types (bookkeeping excluded) seen in each full 100-year window, averaged over windows and seeds.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 3; gate metric: yes
 - Proposed band: min 12, no upper bound
 - Why: Catches worlds that only do a handful of things. 12 distinct types per century is low once Step 3 adds war, plots, factions and diplomacy.
 ### `realm_max_map_share_years`
@@ -347,7 +347,7 @@ inside).
 
 **Murders per century.** Murder is a story, not a plague.
 
-- How computed: `character.died` with cause murder, times 100 / years simulated.
+- How computed: `scheme.succeeded` with kind murder (the secret record; the public death shows only an apparent cause), times 100 / years simulated.
 - Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 3e; gate metric: no
 - Proposed band: min 0.5, max 15.0
 - Why: Step 3 (Milestone B).
@@ -387,10 +387,10 @@ inside).
 
 **Fewest story beats of any kind.** Catches story beat types that never happen.
 
-- How computed: Per run: count each detected beat type (betrayal, usurpation, ruler assassinated, house extinction, comeback, fall of a great realm); take the smallest count. Headline: worst seed.
-- Unit: `count`; aggregation: `min_over_seeds`; introduced in step 3; gate metric: yes
-- Proposed band: min 3, no upper bound
-- Why: Step 3 gate: each run has at least three of each story-beat type.
+- How computed: Per seed, count each of six beat types found by `metrics/stories.py` (betrayal, usurpation, a ruler assassinated, dynasty extinction, comeback, fall of a great realm), take the rarest and scale to a century. Headline: worst seed. The detectors are the ones the api serves.
+- Unit: `count_per_century`; aggregation: `min_over_seeds`; introduced in step 3; gate metric: yes
+- Proposed band: min 1, no upper bound
+- Why: Step 3 gate (plan): each run has at least three of each story-beat type, so at least 1 per century in every seed.
 ### `betrayals_per_century`
 
 **Betrayals and reversals per century.** Catches worlds that are too polite or predictable.
@@ -485,3 +485,7 @@ inside).
 2. Should bookkeeping event types (e.g. turn markers, births) count toward
    `event_type_max_share`? To decide in Step 1, when the first event types exist.
 3. Should counts like houses per century be normalised per 100 provinces once map size varies?
+
+## Step 3 gate verdict
+
+Step 3 gate: **PASS** on 20 seeds x 300 years (see `docs/benchmarks/step3-gate.md`): every gate metric is in band, including `event_type_max_share` (<= 0.30), `event_type_variety` and `story_beats_min_per_type` (per seed, at least three of each of the six beat types in every 300-year run). The overall report status stays `incomplete` while Step 4+ metrics are pending.

@@ -53,3 +53,19 @@ substr:fag
 substr:nig
 substr:kike
 substr:spic
+# comic or crude-sounding syllables
+substr:bug
+substr:blow
+substr:blool
+substr:bool
+substr:bub
+substr:poo
+substr:pee
+substr:fart
+substr:butt
+substr:dung
+substr:tut
+substr:wee
+gwa
+bublool
+bugmablow

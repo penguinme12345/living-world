@@ -2,8 +2,9 @@
 
 Runs before ``health`` and ``succession`` so a murder's ``character.died`` is in the log before the
 turn's succession reads it. Every roll (success, length, discovery turn) is drawn at the start
-and recorded in ``scheme.started``; later events only report. A murder shows its apparent cause
-in the public summary; the true cause is in the event's details.
+and recorded in ``scheme.started``; later events only report. A murder's public
+``character.died`` carries only the apparent cause and no secret ``caused_by``; the secret
+``scheme.succeeded`` points at it (``details.death``). What follows from a secret is secret too.
 """
 
 from __future__ import annotations
@@ -19,11 +20,13 @@ MAX_ACTIVE = 12
 MAX_PER_SCHEMER = 1
 SCHEME_MIN_MONTHS = 6
 SCHEME_MAX_MONTHS = 18
-START_CHANCE = 0.04  # of those the mind would start, per yearly look
+START_CHANCE = 0.025  # of those the mind would start, per yearly look
 LEAK_MONTH = 6
 LEAK_CHANCE = 0.06
 BLACKMAIL_SHARE = 0.3
 APPARENT = ("illness", "illness", "mishap")
+PUBLIC_REASONS = ("exposed", "kin_executed")
+KIN_GRUDGE_CAP = 3
 
 
 def _scheme_actors(ctx: TurnContext, s, roles: tuple[str, str] = ("schemer", "target")):  # type: ignore[no-untyped-def]
@@ -35,25 +38,25 @@ def _scheme_actors(ctx: TurnContext, s, roles: tuple[str, str] = ("schemer", "ta
     ]
 
 
-def _targets(ctx: TurnContext, cid: int) -> list[tuple[int, str, int]]:
+def _targets(ctx: TurnContext, cid: int) -> list[tuple[int, str, int, int | None]]:
     ps = ctx.world.people
     c = ps.characters[cid]
-    out: list[tuple[int, str, int]] = []
+    out: list[tuple[int, str, int, int | None]] = []
     for tid in c.claims[:3]:
         h = ps.titles[tid].holder
         if h is not None and h != cid and ps.characters[h].living:
-            out.append((h, "claim_holder", ps.titles[tid].tier + 1))
+            out.append((h, "claim_holder", ps.titles[tid].tier + 1, tid))
     for p in (c.father, c.mother):
         if p is None or not ps.characters[p].living:
             continue
         for sib in ps.characters[p].children:
             s = ps.characters[sib]
             if sib != cid and s.living and s.birth_turn < c.birth_turn and s.titles:
-                out.append((sib, "sibling", 2))
+                out.append((sib, "sibling", 2, None))
     k = ctx.knowledge(cid)
     liege = k.liege_of(cid)
     if liege is not None and ps.characters[liege].living:
-        out.append((liege, "liege", 1))
+        out.append((liege, "liege", 1, None))
     seen: set[tuple[int, str]] = set()
     uniq = []
     for t in out:
@@ -158,9 +161,37 @@ def _opinion(
             "half_life": half,
         },
         caused_by=[cause],
+        visibility="public" if reason in PUBLIC_REASONS else "secret",
         summary_params={"reason": reason, "value": value},
         summary_key=f"opinion.formed.{reason}",
     )
+
+
+def _kin(ps, cid: int) -> list[int]:  # type: ignore[no-untyped-def]
+    """Living close kin of ``cid``: spouse, children, parents, siblings."""
+    c = ps.characters[cid]
+    sibs = [x for p in (c.father, c.mother) if p is not None for x in ps.characters[p].children]
+    out: list[int] = []
+    for x in (c.spouse, *c.children, c.father, c.mother, *sibs):
+        if x is not None and x != cid and x not in out and ps.characters[x].living:
+            out.append(x)
+    return out
+
+
+def _jurisdiction(ctx: TurnContext, ruler: int, subject: int) -> bool:
+    """Is ``subject`` the ruler's own (sworn up the liege chain, or the ruler's kin or court)?"""
+    ps = ctx.world.people
+    if ruler == subject:
+        return True
+    cur: int | None = subject
+    for _ in range(8):
+        cur = ctx.knowledge(ruler).liege_of(cur) if cur is not None else None
+        if cur is None:
+            break
+        if cur == ruler:
+            return True
+    sub = ps.characters[subject]
+    return sub.house is not None and sub.house == ps.characters[ruler].house
 
 
 def _fail(ctx: TurnContext, s, reason: str) -> None:  # type: ignore[no-untyped-def]
@@ -205,29 +236,38 @@ def resolve(ctx: TurnContext) -> None:
             )
             _learn(ctx, s.secret, discoverer, "discovery", None, [ev])
             _opinion(ctx, discoverer, s.schemer, -50, "exposed", ev)
-            ruler = discoverer
-            k = ctx.knowledge(ruler)
-            if tgt.titles and mind.would_execute(k, ruler, s.schemer) and ctx.rng.random() < 0.3:
-                emit_death(ctx, s.schemer, "execution", [ev])
+            if (
+                tgt.titles
+                and _jurisdiction(ctx, discoverer, s.schemer)
+                and mind.would_execute(ctx.knowledge(discoverer), discoverer, s.schemer)
+                and ctx.rng.random() < 0.3
+            ):
+                dev = emit_death(ctx, s.schemer, "execution", [ev])
+                for kin in _kin(ps, s.schemer)[:KIN_GRUDGE_CAP]:
+                    _opinion(ctx, kin, discoverer, -45, "kin_executed", dev, half=25.0)
             continue
         if ctx.turn < s.ends_turn:
             continue
         if not s.success:
             _fail(ctx, s, "foiled")
             continue
-        ev = ctx.emit(
-            "scheme.succeeded",
-            actors=_scheme_actors(ctx, s),
-            details={"scheme": sid, "kind": s.kind},
-            visibility="secret",
-            summary_params={"kind": s.kind},
-        )
+        death: int | None = None
         if s.kind == "murder":
             apparent = APPARENT[(s.target + ctx.turn) % len(APPARENT)]
             if tgt.age(ctx.turn) > 55:
                 apparent = "old_age"
-            emit_death(ctx, s.target, "murder", [ev], apparent=apparent)
-        elif s.kind == "fabricate_claim":
+            elif tgt.age(ctx.turn) < 15 and apparent == "mishap":
+                apparent = "illness"  # children do not die of mishaps
+            death = emit_death(ctx, s.target, "murder", None, apparent=apparent)
+        ev = ctx.emit(
+            "scheme.succeeded",
+            actors=_scheme_actors(ctx, s),
+            details={"scheme": sid, "kind": s.kind, "death": death},
+            caused_by=[] if death is None else [death],
+            visibility="secret",
+            summary_params={"kind": s.kind},
+        )
+        if s.kind == "fabricate_claim":
             pt = ps.primary_title(tgt)
             if pt is not None and pt.id not in sch.claims:
                 ctx.emit(
@@ -303,9 +343,9 @@ def leaks(ctx: TurnContext) -> None:
         ]
         if not kin_ids:
             continue
-        who = kin_ids[0]
-        ev = _learn(ctx, s.secret, who, "rumour", None, [])
-        _opinion(ctx, who, s.schemer, -60, "murdered_kin", ev, half=25.0)
+        for who in kin_ids[:KIN_GRUDGE_CAP]:
+            ev = _learn(ctx, s.secret, who, "rumour", None, [])
+            _opinion(ctx, who, s.schemer, -60, "murdered_kin", ev, half=25.0)
 
 
 def run(ctx: TurnContext) -> None:

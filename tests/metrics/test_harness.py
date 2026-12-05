@@ -16,7 +16,7 @@ def test_run_seed_measures_and_checks_determinism() -> None:
     assert r.turns == 60 and r.years == 5
     assert r.determinism_ok, r
     assert r.province_count > 0
-    assert r.event_counts["realm.founded"] == SMALL["realm_count"]
+    assert r.event_counts["realm.founded"] >= SMALL["realm_count"]  # plus any secession
     assert r.event_counts["calendar.year_began"] == 5
     assert r.turns_per_second > 0
 

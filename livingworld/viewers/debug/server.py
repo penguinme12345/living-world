@@ -69,6 +69,7 @@ STATIC_FILES = {
     "people.js": "text/javascript; charset=utf-8",
     "politics.js": "text/javascript; charset=utf-8",
     "intrigue.js": "text/javascript; charset=utf-8",
+    "stories.js": "text/javascript; charset=utf-8",
     "tree.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
 }
@@ -164,6 +165,10 @@ class Runtime:
         self._entity_names: dict[tuple[str, int], str] = {}
         self._political: dict[tuple[str, int], str] = {}
         self._political_turn = -1
+        # Front-page results by last event id, and the chapter scan kept between polls, so the
+        # 12-second refresh costs the sim thread almost nothing while nothing happened.
+        self._story_cache: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {}
+        self._scans: dict[tuple[str, ...], tuple[str, int, list[EventRecord]]] = {}
 
     # ---- lifecycle --------------------------------------------------------------------------
 
@@ -514,12 +519,23 @@ def parse_int(raw: str | None, name: str, default: int, lo: int, hi: int) -> int
     return value
 
 
+def is_id(text: str) -> bool:
+    """A plain ASCII number of sane length (``'²'.isdigit()`` is true, ``int('²')`` raises)."""
+    return text.isascii() and text.isdigit() and len(text) <= 16
+
+
+def _tk(truth: bool) -> dict[str, Any]:
+    """Keyword for the api: ``truth=True`` only on a debug-truth request, else nothing at all
+    (the api defaults to the public view and filters every secret itself)."""
+    return {"truth": True} if truth else {}
+
+
 def parse_ref(raw: str | None, name: str) -> EntityRef | None:
     """``"province:12"`` -> ``EntityRef(kind="province", id=12)``."""
     if raw is None or raw == "":
         return None
     kind, sep, id_text = raw.partition(":")
-    if not sep or not kind or not id_text.isdigit():
+    if not sep or not kind or not is_id(id_text):
         raise bad_request(f"{name} must look like kind:id, e.g. province:12")
     return EntityRef(kind=kind, id=int(id_text))
 
@@ -591,13 +607,13 @@ def _army_refs(a: dict[str, Any]) -> Iterable[tuple[str, Any]]:
     yield "province", a.get("siege_province")
 
 
-def _politics(s: Session) -> dict[str, Any]:
+def _politics(s: Session, truth: bool = False) -> dict[str, Any]:
     fn = getattr(s, "politics", None)
     if fn is None:
         raise ApiError(
             HTTPStatus.NOT_IMPLEMENTED, "not_available", "this world has no politics() yet"
         )
-    pol = _as_dict(fn())
+    pol = _as_dict(fn(**_tk(truth)))
     return pol if isinstance(pol, dict) else {}
 
 
@@ -647,7 +663,9 @@ def events_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
     def go(s: Session) -> dict[str, Any]:
         recent = getattr(s, "recent", None)
         if latest and recent is not None and types is None and after_id == 0:
-            found = recent(latest, place=place, actor=actor, type_prefix=prefix or None)
+            found = recent(
+                latest, place=place, actor=actor, type_prefix=prefix or None, **_tk(truth)
+            )
             events = rt.with_text(s, public_only(reversed(found), truth))  # oldest first
             return EventPage(world_id=s.info().world_id, events=events).to_dict()
         if latest:
@@ -657,13 +675,15 @@ def events_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
             after: int | None = after_id
             while after is not None:
                 page = s.events(after, MAX_EVENTS_LIMIT, types=types, place=place, actor=actor,
-                                **extra)  # fmt: skip
+                                **extra, **_tk(truth))  # fmt: skip
                 world_id = page.world_id
                 window.extend(page.events)
                 after = page.events[-1].id if page.events and page.next_after_id else None
             shown = rt.with_text(s, public_only(window, truth))
             return EventPage(world_id=world_id, events=shown).to_dict()
-        page = s.events(after_id, limit, types=types, place=place, actor=actor, **extra)
+        page = s.events(
+            after_id, limit, types=types, place=place, actor=actor, **extra, **_tk(truth)
+        )
         events = rt.with_text(s, public_only(page.events, truth))
         data = EventPage(
             world_id=page.world_id, events=events, next_after_id=page.next_after_id
@@ -676,16 +696,16 @@ def events_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
     return rt.call(go)
 
 
-def event_endpoint(rt: Runtime, event_id: int) -> dict[str, Any]:
+def event_endpoint(rt: Runtime, event_id: int, truth: bool = False) -> dict[str, Any]:
     def go(s: Session) -> dict[str, Any]:
-        record = s.event(event_id)
+        record = s.event(event_id, **_tk(truth))  # a secret record is "not found" in public
         if record is None:
             raise not_found(f"no event {event_id}")
         (record,) = rt.with_text(s, [record])
         data = record.to_dict()
         effects = getattr(s, "effects", None)
         if effects is not None:
-            data["effects"] = [e.id for e in effects(event_id)]  # derived on read
+            data["effects"] = [e.id for e in effects(event_id, **_tk(truth))]  # derived on read
         return data
 
     return rt.call(go)
@@ -764,17 +784,23 @@ def view_endpoint(
     return rt.call(go)
 
 
-def politics_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
+def politics_endpoint(
+    rt: Runtime, query: dict[str, list[str]], truth: bool = False
+) -> dict[str, Any]:
     """``/api/politics``: active wars (and the newest ended ones) plus the active armies."""
     only_active = flag(query, "active") is True
 
     def go(s: Session) -> dict[str, Any]:
-        pol = _politics(s)
+        pol = _politics(s, truth)
         wars = [w for w in pol.get("wars") or [] if isinstance(w, dict)]
         live = [w for w in wars if w.get("ended_turn") is None]
         done = [w for w in wars if w.get("ended_turn") is not None]
         done.sort(key=lambda w: (w.get("ended_turn") or 0, w.get("id", 0)), reverse=True)
         out = {k: v for k, v in pol.items() if k not in ("wars", "armies", "names")}
+        if not truth:  # an exposed plot is public; the id of its hidden first event is not
+            out["secrets"] = [
+                {k: v for k, v in x.items() if k != "event_id"} for x in out.get("secrets") or []
+            ]
         out["wars"] = live + ([] if only_active else done[:MAX_ENDED_WARS])
         out["armies"] = _active_armies(pol)
         lookup = rt.names(s)
@@ -1059,20 +1085,27 @@ def factions_endpoint(rt: Runtime) -> dict[str, Any]:
     return _snapshot_list(rt, {"factions": ("target",), "crises": (), "uprisings": ()}, truth=False)
 
 
-def intrigue_endpoint(rt: Runtime) -> dict[str, Any]:
+def intrigue_endpoint(rt: Runtime, truth: bool = False) -> dict[str, Any]:
     """``/api/intrigue``: schemes and secrets as they really are, marked ``truth`` (debug only).
 
     A scheme has no knower list of its own; the secret created by its ``scheme.started`` event
     has, so each scheme gets ``known_by`` and each secret its ``scheme`` id from that event."""
 
+    if not truth:
+        raise ApiError(
+            HTTPStatus.FORBIDDEN, "truth_only", "the intrigue view is the debug truth: add ?truth=1"
+        )
+
     def go(s: Session) -> dict[str, Any]:
-        pol = _politics(s)
+        pol = _politics(s, True)
         lookup = rt.names(s)
         schemes = [dict(x) for x in pol.get("schemes") or [] if isinstance(x, dict)]
         secrets = [dict(x) for x in pol.get("secrets") or [] if isinstance(x, dict)]
         by_scheme: dict[int, list[int]] = {}
         for sec in secrets:
-            record = s.event(sec["event_id"]) if type(sec.get("event_id")) is int else None
+            record = (
+                s.event(sec["event_id"], truth=True) if type(sec.get("event_id")) is int else None
+            )
             scheme_id = record.details.get("scheme") if record is not None else None
             if type(scheme_id) is int:
                 sec["scheme"] = scheme_id
@@ -1087,7 +1120,7 @@ def intrigue_endpoint(rt: Runtime) -> dict[str, Any]:
     return rt.call(go)
 
 
-def beats_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
+def beats_endpoint(rt: Runtime, query: dict[str, list[str]], truth: bool = False) -> dict[str, Any]:
     after_turn = parse_int(query.get("after_turn", [None])[-1], "after_turn", 0, 0, 2**31)
     limit = parse_int(query.get("limit", [None])[-1], "limit", 200, 1, 1000)
 
@@ -1097,7 +1130,7 @@ def beats_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
             raise ApiError(
                 HTTPStatus.NOT_IMPLEMENTED, "not_available", "this world has no story_beats()"
             )
-        data = _as_dict(fn(after_turn=after_turn, limit=limit))
+        data = _as_dict(fn(after_turn=after_turn, limit=limit, **_tk(truth)))
         lookup = rt.names(s)
         refs = [(x["kind"], x["id"]) for b in data.get("beats") or [] for x in b["subjects"]]
         data["names"] = entity_names(lookup, refs)
@@ -1106,24 +1139,269 @@ def beats_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
     return rt.call(go)
 
 
+# --------------------------------------------------------------------------------------------
+# Stories front page: running arcs, a featured notable, chapters (reigns and wars)
+# --------------------------------------------------------------------------------------------
+
+STORY_FEED_TYPES = (
+    "war.declared", "war.ended", "siege.fell", "title.passed", "house.extinct", "realm.founded",
+    "alliance.formed", "alliance.broken", "faction.formed", "crisis.began", "uprising.began",
+    "uprising.succeeded", "scheme.discovered", "treasury.bankrupted", "province.liberated",
+)  # fmt: skip
+MAX_CHAPTERS = 14
+NOTABLE_HISTORY = 8
+
+
+def _listing(result: Any, key: str) -> list[dict[str, Any]]:
+    """Accept a bare list or a page object with ``key`` (the api may return either)."""
+    data = _as_dict(result)
+    items = data.get(key) if isinstance(data, dict) else data
+    return [_as_dict(x) for x in items or [] if _as_dict(x) is not None]
+
+
+def _notable_fallback(rt: Runtime, s: Session, id_: int) -> dict[str, Any] | None:
+    """A readable card from the character view and the character's own events."""
+    fn = getattr(s, "character", None)
+    view = _as_dict(fn(id_)) if fn is not None else None
+    if not isinstance(view, dict):
+        return None
+    names = view.get("names") or {}
+    who = names.get(f"character:{id_}") or view.get("name") or f"Character {id_}"
+    house = names.get(f"house:{view.get('house')}")
+    claims = [names[f"title:{t}"] for t in view.get("claims") or [] if f"title:{t}" in names]
+    grudge = next((o for o in view.get("opinions") or [] if (o.get("value") or 0) <= -30), None)
+    wants = None
+    if claims:
+        wants = f"{who} wants {claims[0]}."
+    elif grudge is not None and names.get(f"character:{grudge.get('toward')}"):
+        wants = f"{who} resents {names[f'character:{grudge["toward"]}']}: {grudge.get('reason_text') or grudge.get('reason')}."  # noqa: E501
+    recent = getattr(s, "recent", None)
+    found = recent(NOTABLE_HISTORY * 2, actor=EntityRef(kind="character", id=id_)) if recent else []
+    history = [
+        {"date": e.date.to_dict(), "text": e.text, "event_id": e.id}
+        for e in reversed(rt.with_text(s, public_only(found)))
+        if e.type not in ("opinion.formed", "claim.gained")
+        and not e.type.startswith(("army.", "siege.", "treasury.", "loan."))
+    ][-NOTABLE_HISTORY:]
+    return {
+        "id": id_, "name": who, "house": house, "house_id": view.get("house"),
+        "age": view.get("age"), "alive": view.get("alive"), "epithet": view.get("epithet"),
+        "titles": [names[f"title:{t}"] for t in view.get("titles") or [] if f"title:{t}" in names],
+        "traits": view.get("traits") or [], "wants": wants, "history": history,
+        "composed": True,
+    }  # fmt: skip
+
+
+def _featured_id(s: Session) -> int | None:
+    """The ruler of the largest realm: someone with a stake in the story."""
+    realms = sorted(s.state().realms, key=lambda r: -r.province_count)
+    return next((r.ruler for r in realms if r.ruler is not None), None)
+
+
+def _public_card(card: dict[str, Any], truth: bool) -> dict[str, Any]:
+    """Hidden plans (``secret`` goals) show only in a debug-truth view."""
+    if not truth and isinstance(card.get("wants"), list):
+        card = {**card, "wants": [g for g in card["wants"] if not _is_secret(g)]}
+    return card
+
+
+def _is_secret(x: Any) -> bool:
+    return isinstance(x, dict) and bool(x.get("secret"))
+
+
+def notable_endpoint(rt: Runtime, id_: int | None, truth: bool = False) -> dict[str, Any]:
+    def go(s: Session) -> dict[str, Any]:
+        target = _featured_id(s) if id_ is None else id_
+        if target is None:
+            raise not_found("no one to feature yet")
+        fn = getattr(s, "notable", None)
+        data = _as_dict(fn(target, **_tk(truth))) if fn is not None else None
+        if not isinstance(data, dict):
+            data = _notable_fallback(rt, s, target)
+        if data is None:
+            raise not_found(f"no character {target}")
+        data.setdefault("id", target)
+        return _public_card(data, truth)
+
+    return rt.call(go)
+
+
+def _cached(
+    rt: Runtime, name: str, s: Session, truth: bool, build: Callable[[], dict[str, Any]]
+) -> dict[str, Any]:
+    """Reuse the last result while the world has not moved (same turn, same last event)."""
+    info = s.info()
+    key = (info.world_id, info.turn, info.last_event_id, truth)
+    hit = rt._story_cache.get(name)
+    if hit is not None and hit[0] == key:
+        return hit[1]
+    value = build()
+    rt._story_cache[name] = (key, value)
+    return value
+
+
+def stories_endpoint(rt: Runtime, truth: bool = False) -> dict[str, Any]:
+    """``/api/stories``: running arcs (``story_arcs()``), recent turning points and the featured
+    notable, everything the front page needs in one call."""
+
+    def go(s: Session) -> dict[str, Any]:
+        return _cached(rt, "stories", s, truth, lambda: build(s))
+
+    def build(s: Session) -> dict[str, Any]:
+        lookup = rt.names(s)
+        info = s.info()
+        out: dict[str, Any] = {"turn": info.turn, "date": info.date.to_dict(), "names": {}}
+        arcs_fn = getattr(s, "story_arcs", None)
+        out["arcs_available"] = arcs_fn is not None
+        names: dict[str, str] = {}
+
+        def arcs_of(status: str, limit: int) -> list[dict[str, Any]]:
+            if arcs_fn is None:
+                return []
+            try:
+                page = arcs_fn(limit=limit, status=status, **_tk(truth))
+            except TypeError:  # an older api without the filters
+                page = arcs_fn()
+            data = _as_dict(page)
+            if isinstance(data, dict):
+                names.update(data.get("names") or {})
+            return [a for a in _listing(page, "arcs") if truth or not _is_secret(a)]
+
+        out["arcs"] = arcs_of("running", 10)
+        out["ended_arcs"] = arcs_of("ended", 6)
+        beats_fn = getattr(s, "story_beats", None)
+        out["beats"] = (
+            _listing(beats_fn(limit=14, **_tk(truth)), "beats")[-14:][::-1]
+            if beats_fn is not None
+            else []
+        )
+        refs: list[tuple[str, Any]] = []
+        for arc in [*out["arcs"], *out["ended_arcs"]]:
+            for x in [*(arc.get("subjects") or []), *(arc.get("people") or [])]:
+                if isinstance(x, dict):
+                    refs.append((x.get("kind", "character"), x.get("id")))
+            for b in arc.get("beats") or []:
+                refs += [(x["kind"], x["id"]) for x in b.get("subjects") or []]
+        for b in out["beats"]:
+            refs += [(x["kind"], x["id"]) for x in b.get("subjects") or []]
+        # The featured notable is the first person in the top running story, else the ruler of
+        # the largest realm.
+        target = next(
+            (
+                x["id"]
+                for arc in out["arcs"][:1]
+                for x in arc.get("subjects") or []
+                if isinstance(x, dict) and x.get("kind") == "character"
+            ),
+            None,
+        )
+        target = _featured_id(s) if target is None else target
+        fn = getattr(s, "notable", None)
+        card = _as_dict(fn(target, **_tk(truth))) if fn is not None and target is not None else None
+        if not isinstance(card, dict) and target is not None:
+            card = _notable_fallback(rt, s, target)
+        out["notable"] = _public_card(card, truth) if isinstance(card, dict) else None
+        if truth:
+            out["truth"] = True
+        if isinstance(card, dict):
+            names.update(card.get("names") or {})
+        names.update(entity_names(lookup, refs))
+        out["names"] = names
+        return out
+
+    return rt.call(go)
+
+
+def chapters_endpoint(rt: Runtime) -> dict[str, Any]:
+    """``/api/chapters``: the chronicle as chapters, built from the log: one per war and one per
+    reign of a Crown, newest first, each with a one-line headline that is a plain sentence."""
+
+    def go(s: Session) -> dict[str, Any]:
+        return _cached(rt, "chapters", s, False, lambda: build(s))
+
+    def build(s: Session) -> dict[str, Any]:
+        state = s.state()
+        crowns = {t.id for t in state.titles if t.tier == "crown"}
+        crown_name = {t.id: t.name for t in state.titles if t.tier == "crown"}
+
+        def scan(types: list[str]) -> list[EventRecord]:
+            """Public events of these types; only events after the last scan are read."""
+            key = tuple(types)
+            world_id = s.info().world_id
+            have = rt._scans.get(key)
+            if have is None or have[0] != world_id:
+                have = (world_id, 0, [])
+            _, last, kept = have
+            fresh: list[EventRecord] = []
+            after: int | None = last
+            while after is not None:
+                page = s.events(after, MAX_EVENTS_LIMIT, types=types)
+                fresh.extend(page.events)
+                if page.events:
+                    last = max(last, page.events[-1].id)
+                after = page.events[-1].id if page.events and page.next_after_id else None
+            kept = kept + rt.with_text(s, public_only(fresh))
+            rt._scans[key] = (world_id, last, kept)
+            return kept
+
+        wars: dict[int, dict[str, Any]] = {}
+        for e in scan(["war.declared", "war.ended"]):
+            wid = e.details.get("war")
+            if type(wid) is not int:
+                continue
+            w = wars.setdefault(wid, {"kind": "war", "id": wid, "end_turn": None, "ended": False})
+            if e.type == "war.declared":
+                w.update(title=e.details.get("name"), start_turn=e.turn, date=e.date.to_dict(),
+                         headline=e.text, event_id=e.id)  # fmt: skip
+            else:
+                w.update(end_turn=e.turn, ended=True, headline=e.text, event_id=e.id)
+                w.setdefault("start_turn", e.turn)
+        chapters = [w for w in wars.values() if "start_turn" in w]
+        passes: dict[int, list[EventRecord]] = {}
+        for e in scan(["title.passed"]):
+            tid = e.details.get("title")
+            if tid in crowns:
+                passes.setdefault(tid, []).append(e)
+        for tid, evs in passes.items():
+            for i, e in enumerate(evs):
+                end = evs[i + 1].turn if i + 1 < len(evs) else None
+                holder = e.details.get("to")
+                chapters.append({
+                    "kind": "reign", "id": e.id, "title": crown_name.get(tid), "title_id": tid,
+                    "start_turn": e.turn, "end_turn": end, "date": e.date.to_dict(),
+                    "headline": e.text, "event_id": e.id, "holder": holder,
+                })  # fmt: skip
+        chapters.sort(key=lambda c: (-c["start_turn"], c["kind"]))
+        chapters = chapters[: MAX_CHAPTERS * 2]
+        refs = [("character", c.get("holder")) for c in chapters if c["kind"] == "reign"]
+        return {"turn": s.info().turn, "chapters": chapters,
+                "names": entity_names(rt.names(s), refs)}  # fmt: skip
+
+    return rt.call(go)
+
+
 def chronicle_endpoint(rt: Runtime, house_id: int, query: dict[str, list[str]]) -> dict[str, Any]:
+    truth = flag(query, "truth") is True
     after_id = parse_int(query.get("after_id", [None])[-1], "after_id", 0, 0, 2**53 - 1)
     limit = parse_int(query.get("limit", [None])[-1], "limit", 200, 1, MAX_EVENTS_LIMIT)
     data = view_endpoint(
-        rt, "chronicle", house_id, what=f"house {house_id}", after_id=after_id, limit=limit
-    )
-    return rt.call(lambda s: _tag_wars(rt, s, data))
+        rt, "chronicle", house_id, what=f"house {house_id}", after_id=after_id, limit=limit,
+        **_tk(truth),
+    )  # fmt: skip
+    return rt.call(lambda s: _tag_wars(rt, s, data, truth))
 
 
-def _tag_wars(rt: Runtime, s: Session, data: dict[str, Any]) -> dict[str, Any]:
+def _tag_wars(rt: Runtime, s: Session, data: dict[str, Any], truth: bool = False) -> dict[str, Any]:
     """Mark each chronicle line that belongs to a war, so the page can fold a war into one entry."""
     lookup = rt.names(s)
     wars: dict[str, str] = {}
     kept = []
     for line in data.get("lines") or []:
-        record = s.event(line["event_id"]) if type(line.get("event_id")) is int else None
-        if record is not None and record.visibility == "secret":
-            continue  # never in a public chronicle
+        record = (
+            s.event(line["event_id"], **_tk(truth)) if type(line.get("event_id")) is int else None
+        )
+        if not truth and (record is None or record.visibility == "secret"):
+            continue  # the api already filters; a second guard so a public chronicle never leaks
         kept.append(line)
         war = next((a for a in (record.actors if record else ()) if a.kind == "war"), None)
         if war is not None:
@@ -1154,7 +1432,14 @@ def characters_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, A
         raise bad_request("ids must be a comma-separated list of integers") from None
     if not ids or len(ids) > MAX_BATCH_IDS or any(i < 0 for i in ids):
         raise bad_request(f"ids must list 1 to {MAX_BATCH_IDS} non-negative integers")
-    return view_endpoint(rt, "characters", ids, what="characters", wrap="characters")
+    return view_endpoint(
+        rt,
+        "characters",
+        ids,
+        what="characters",
+        wrap="characters",
+        **_tk(flag(query, "truth") is True),
+    )
 
 
 def flag(query: dict[str, list[str]], key: str) -> bool | None:
@@ -1372,11 +1657,11 @@ class Handler(BaseHTTPRequestHandler):
         elif parts[1:] == ["events"]:
             self._json(events_endpoint(rt, parse_qs(url.query)))
         elif len(parts) == 3 and parts[1] == "events":
-            self._json(event_endpoint(rt, self._id(parts[2], "event")))
+            self._json(event_endpoint(rt, self._id(parts[2], "event"), self._truth(url)))
         elif len(parts) == 3 and parts[1] == "provinces":
             self._json(province_endpoint(rt, self._id(parts[2], "province")))
         elif parts[1:] == ["politics"]:
-            self._json(politics_endpoint(rt, parse_qs(url.query)))
+            self._json(politics_endpoint(rt, parse_qs(url.query), self._truth(url)))
         elif len(parts) == 3 and parts[1] == "wars":
             self._json(war_endpoint(rt, self._id(parts[2], "war")))
         elif len(parts) == 4 and parts[1] == "realms" and parts[3] == "economy":
@@ -1386,9 +1671,17 @@ class Handler(BaseHTTPRequestHandler):
         elif parts[1:] == ["factions"]:
             self._json(factions_endpoint(rt))
         elif parts[1:] == ["intrigue"]:
-            self._json(intrigue_endpoint(rt))
+            self._json(intrigue_endpoint(rt, self._truth(url)))
+        elif parts[1:] == ["stories"]:
+            self._json(stories_endpoint(rt, self._truth(url)))
+        elif parts[1:] == ["chapters"]:
+            self._json(chapters_endpoint(rt))
+        elif parts[1:] == ["notable"]:
+            self._json(notable_endpoint(rt, None, self._truth(url)))
+        elif len(parts) == 3 and parts[1] == "notable":
+            self._json(notable_endpoint(rt, self._id(parts[2], "character"), self._truth(url)))
         elif parts[1:] == ["beats"]:
-            self._json(beats_endpoint(rt, parse_qs(url.query)))
+            self._json(beats_endpoint(rt, parse_qs(url.query), self._truth(url)))
         elif parts[1:] == ["overlay"]:
             self._json(overlay_endpoint(rt, parse_qs(url.query)))
         else:
@@ -1399,6 +1692,7 @@ class Handler(BaseHTTPRequestHandler):
     ) -> dict[str, Any]:
         """Step 2 reads: characters, houses, titles, family trees and chronicles."""
         n = len(parts)
+        tk = _tk(flag(query, "truth") is True)
         if parts == ["houses"]:
             alive = flag(query, "alive")
             kw = {} if alive is None else {"alive": alive}
@@ -1411,7 +1705,9 @@ class Handler(BaseHTTPRequestHandler):
             kind = parts[0][:-1]
             id_ = self._id(parts[1], kind)
             if n == 2:
-                return view_endpoint(rt, kind, id_, what=f"{kind} {id_}")
+                return view_endpoint(
+                    rt, kind, id_, what=f"{kind} {id_}", **(tk if kind == "character" else {})
+                )
             if n == 3 and kind == "character" and parts[2] == "family":
                 return family_endpoint(rt, id_, query)
             if n == 3 and kind == "house" and parts[2] == "members":
@@ -1434,9 +1730,15 @@ class Handler(BaseHTTPRequestHandler):
             raise not_found(f"no such endpoint {url.path!r}")
 
     @staticmethod
+    def _truth(url: Any) -> bool:
+        return flag(parse_qs(url.query), "truth") is True
+
+    @staticmethod
     def _id(raw: str, what: str) -> int:
-        if not raw.isdigit() or len(raw) > 16:
+        if not raw.isdigit():
             raise not_found(f"no {what} {raw!r}")
+        if not is_id(raw):  # '²' and friends pass isdigit() but are not numbers; or too long
+            raise bad_request(f"a {what} id is a plain number of at most 16 digits")
         return int(raw)
 
 

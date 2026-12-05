@@ -25,7 +25,10 @@ if TYPE_CHECKING:
 MAX_PARTIES_PER_SIDE = 4
 MAX_KNOWN_BY = 12
 ALLIANCE_END = ("death", "conflict", "war_between", "expired", "betrayal")
-FACTION_END = ("independence", "usurped", "crushed", "conceded", "stale", "leader_died")
+FACTION_END = (
+    "independence", "usurped", "crushed", "conceded", "stale", "leader_died", "no_liege",
+    "leader_crowned",
+)  # fmt: skip
 
 
 def _crown(world: World, record: EventRecord, tid: object) -> int:

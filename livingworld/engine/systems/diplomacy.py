@@ -340,9 +340,68 @@ def arrange(ctx: TurnContext) -> None:
         ops.emit_married(ctx, groom, bride, [arr])
 
 
+BETRAYAL_MONTH = 9
+BETRAYAL_CHANCE = 0.12  # per year, of an ambitious ruler who sees a weak ally
+
+
+def betrayals(ctx: TurnContext) -> None:
+    """Yearly: an ambitious ruler may drop a pact with an ally that has grown weak (a betrayal
+    without a war: the victim learns who his friends are). One roll per pact."""
+    if ctx.date.month != BETRAYAL_MONTH:
+        return
+    world = ctx.world
+    ps, pol = world.people, world.politics
+    for aid in list(pol.active_alliances):
+        al = pol.alliances[aid]
+        roll = float(ctx.rng.random())
+        order = [(al.a, al.b), (al.b, al.a)]
+        if (ctx.turn // 12 + aid) % 2:
+            order.reverse()
+        for breaker, victim in order:
+            ruler, other = _ruler(ctx, breaker), _ruler(ctx, victim)
+            if ruler is None or other is None or ruler == other:
+                continue
+            k = ctx.knowledge(ruler)
+            ratio = max(1, k.strength(breaker)) / max(1, k.strength(victim))
+            if ratio < 1.4 or roll >= BETRAYAL_CHANCE:
+                continue
+            if _dynastic(ps, other, ruler) or any(
+                ruler in link or other in link for link in al.links
+            ):
+                continue  # his own kin are not betrayed
+            if not mind.consider_betrayal(k, ruler, other, ratio):
+                continue
+            broken = ctx.emit(
+                "alliance.broken",
+                actors=[
+                    ActorRef(kind="alliance", id=aid, role="alliance"),
+                    ActorRef(kind="title", id=breaker, role="breaker"),
+                    ActorRef(kind="title", id=victim, role="victim"),
+                    *ops.char_actors(ps, ruler, "breaker_leader", "breaker_house"),
+                    *ops.char_actors(ps, other, "victim_leader", "victim_house"),
+                ],
+                details={"alliance": aid, "reason": "betrayal", "breaker": breaker},
+                summary_params={"reason": "betrayal"},
+            )
+            ctx.emit(
+                "opinion.formed",
+                actors=[
+                    *ops.char_actors(ps, other, "character", "house"),
+                    ActorRef(kind="character", id=ruler, role="target"),
+                ],
+                details={"character": other, "target": ruler, "value": -40,
+                         "reason": "betrayed", "half_life": 15.0},
+                caused_by=[broken],
+                summary_params={"reason": "betrayed", "value": -40},
+                summary_key="opinion.formed.betrayed",
+            )  # fmt: skip
+            break
+
+
 def run(ctx: TurnContext) -> None:
     upkeep(ctx)
     if ctx.date.month in ARRANGE_MONTHS:
         arrange(ctx)
     from_marriages(ctx)
+    betrayals(ctx)
     calls(ctx)

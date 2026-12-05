@@ -40,6 +40,8 @@ REASON_TEXT = {
     "passed_over": "was passed over in favour of them",
     "granted": "is grateful for a grant of land",
     "dispossessed": "resents being dispossessed",
+    "murdered_kin": "believes them guilty of a kinsman's murder",
+    "kin_executed": "cannot forgive a kinsman's execution",
 }
 MAX_FAMILY = 400
 
@@ -129,7 +131,7 @@ class PeopleReads:
 
     # ---- characters ------------------------------------------------------------------------
 
-    def character(self, id: int) -> CharacterView | None:
+    def character(self, id: int, *, truth: bool = False) -> CharacterView | None:
         w = self._world_for_names()
         ps = w.people
         if not 0 <= id < len(ps.characters):
@@ -142,7 +144,10 @@ class PeopleReads:
         if pt is not None and pt.liege is not None:
             liege = ps.titles[pt.liege].holder
         opinions = []
+        sec = set() if truth else self.secret_ids()  # type: ignore[attr-defined]
         for o in sorted(c.opinions, key=lambda o: (o[5], o[0])):
+            if o[5] in sec:
+                continue
             years = (now - o[3]) / 12.0
             val = round(o[1] * 0.5 ** (years / o[4]))
             opinions.append(
@@ -159,13 +164,22 @@ class PeopleReads:
         houses = {x.house for x in (ps.characters[r] for r in refs) if x.house is not None}
         if c.house is not None:
             houses.add(c.house)
-        names = self._names(sorted(refs), sorted(houses), sorted({*titles, *c.claims}), [c.species])
+        claims = list(c.claims)
+        death_cause = c.death_cause
+        if not truth:
+            hidden = self._hidden_claims(id)
+            claims = [t for t in claims if t not in hidden]
+        else:
+            for sc in w.politics.schemes:
+                if sc.kind == "murder" and sc.target == id and sc.outcome == "succeeded":
+                    death_cause = "murder"
+        names = self._names(sorted(refs), sorted(houses), sorted({*titles, *claims}), [c.species])
         return CharacterView(
             id=c.id, name=c.name, sex=c.sex, house=c.house, culture=c.culture, origin=c.origin,
             birth_turn=c.birth_turn, birth_date=self._date(c.birth_turn),
             death_turn=c.death_turn,
             death_date=None if c.death_turn is None else self._date(c.death_turn),
-            death_cause=c.death_cause, alive=c.death_turn is None, in_court=c.in_court,
+            death_cause=death_cause, alive=c.death_turn is None, in_court=c.in_court,
             age=(end - c.birth_turn) // 12, health=c.health,
             illness=None if c.illness is None else c.illness[0], fertility=c.base_fertility,
             aptitudes=dict(zip(("voice", "steel", "ledger", "shadow", "lore"), c.aptitudes,
@@ -176,14 +190,35 @@ class PeopleReads:
             father=c.father, mother=c.mother, spouse=c.spouse,
             former_spouses=list(c.former_spouses), children=list(c.children), titles=titles,
             primary_title=None if pt is None else pt.id, liege=liege, regent=c.regent,
-            wards=wards, claims=list(c.claims), opinions=opinions, epithet=None, names=names,
+            wards=wards, claims=claims, opinions=opinions, epithet=None, names=names,
             gold=c.gold, captor=c.captor,
         )  # fmt: skip
 
-    def characters(self, ids: Sequence[int]) -> list[CharacterView]:
+    def _hidden_claims(self, cid: int) -> set[int]:
+        """Titles ``cid`` claims through a still-secret forgery."""
+        w = self._world_for_names()
+        out = {
+            int(r.details["title"])
+            for r in self._store.page(
+                0, 200, types=["claim.gained"], actor=EntityRef(kind="character", id=cid)
+            ).events
+            if r.visibility == "secret" and r.details.get("claimant") == cid
+        }
+        if out:
+            for sc in w.politics.schemes:
+                sec = w.politics.secrets[sc.secret]
+                if (
+                    sc.schemer == cid
+                    and sc.kind == "fabricate_claim"
+                    and sec.exposed_turn is not None
+                ):
+                    return set()
+        return out
+
+    def characters(self, ids: Sequence[int], *, truth: bool = False) -> list[CharacterView]:
         out = []
         for i in ids:
-            v = self.character(i)
+            v = self.character(i, truth=truth)
             if v is not None:
                 out.append(v)
         return out
@@ -315,7 +350,9 @@ class PeopleReads:
 
     # ---- chronicle -------------------------------------------------------------------------
 
-    def chronicle(self, house: int, after_id: int = 0, limit: int = 200) -> ChroniclePage | None:
+    def chronicle(
+        self, house: int, after_id: int = 0, limit: int = 200, *, truth: bool = False
+    ) -> ChroniclePage | None:
         w = self._world_for_names()
         if not 0 <= house < len(w.people.houses):
             return None
@@ -327,7 +364,7 @@ class PeopleReads:
         while True:
             page = self._store.page(
                 cursor, limit - len(lines), actor=EntityRef(kind="house", id=house),
-                exclude_types=CHRONICLE_EXCLUDED,
+                exclude_types=CHRONICLE_EXCLUDED, public_only=not truth,
             )  # fmt: skip
             for r in page.events:
                 lines.append(

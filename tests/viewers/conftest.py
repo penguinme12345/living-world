@@ -308,11 +308,12 @@ class FakeSession:
         type_prefix: str | None = None,
         place: EntityRef | None = None,
         actor: EntityRef | None = None,
+        truth: bool = False,
     ) -> EventPage:
         self._touch()
         out = []
         for e in self.events_log:
-            if e.id <= after_id:
+            if e.id <= after_id or (e.visibility == "secret" and not truth):
                 continue
             if types is not None and e.type not in types:
                 continue
@@ -330,20 +331,25 @@ class FakeSession:
 
     def recent(self, limit: int = 50, *, place: EntityRef | None = None,
                actor: EntityRef | None = None, type_prefix: str | None = None,
-               exclude_types: Sequence[str] | None = None) -> list[EventRecord]:  # fmt: skip
+               exclude_types: Sequence[str] | None = None,
+               truth: bool = False) -> list[EventRecord]:  # fmt: skip
         self._touch()
         self.recent_calls = getattr(self, "recent_calls", 0) + 1
-        page = self.events(0, 10**6, place=place, actor=actor, type_prefix=type_prefix)
+        page = self.events(0, 10**6, place=place, actor=actor, type_prefix=type_prefix, truth=truth)
         keep = [e for e in page.events if e.type not in (exclude_types or ())]
         return list(reversed(keep))[:limit]
 
-    def event(self, id: int) -> EventRecord | None:
+    def event(self, id: int, *, truth: bool = False) -> EventRecord | None:
         self._touch()
-        return self.events_log[id - 1] if 1 <= id <= len(self.events_log) else None
+        e = self.events_log[id - 1] if 1 <= id <= len(self.events_log) else None
+        return None if e is not None and e.visibility == "secret" and not truth else e
 
-    def effects(self, id: int) -> list[EventRecord]:
+    def effects(self, id: int, *, truth: bool = False) -> list[EventRecord]:
         self._touch()
-        return [e for e in self.events_log if id in e.caused_by]
+        return [
+            e for e in self.events_log
+            if id in e.caused_by and (truth or e.visibility != "secret")
+        ]  # fmt: skip
 
     def advance(self, turns: int = 1) -> int:
         self._touch()
@@ -407,7 +413,7 @@ class FakeSession:
                 out[f"{kind}:{id_}"] = name
         return out
 
-    def character(self, id: int) -> CharacterView | None:
+    def character(self, id: int, *, truth: bool = False) -> CharacterView | None:
         self._touch()
         c = PEOPLE.get(id)
         if c is None:
@@ -430,8 +436,8 @@ class FakeSession:
             names=names,
         )
 
-    def characters(self, ids: Sequence[int]) -> list[CharacterView]:
-        return [v for v in (self.character(i) for i in ids) if v is not None]
+    def characters(self, ids: Sequence[int], *, truth: bool = False) -> list[CharacterView]:
+        return [v for v in (self.character(i, truth=truth) for i in ids) if v is not None]
 
     def house(self, id: int) -> HouseView | None:
         self._touch()
@@ -484,11 +490,14 @@ class FakeSession:
             names=self._names([("character", i) for i in PEOPLE]),
         )  # fmt: skip
 
-    def chronicle(self, house: int, after_id: int = 0, limit: int = 200) -> ChroniclePage | None:
+    def chronicle(
+        self, house: int, after_id: int = 0, limit: int = 200, *, truth: bool = False
+    ) -> ChroniclePage | None:
         self._touch()
         if house not in HOUSES:
             return None
         hits = [e for e in self.events_log if e.id > after_id
+                and (truth or e.visibility != "secret")
                 and any(a.kind == "house" and a.id == house for a in e.actors)][:limit]  # fmt: skip
         return ChroniclePage(
             world_id="fake-world", house=house,

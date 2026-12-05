@@ -7,6 +7,7 @@ supplies as ``(target, relation, stake)`` triples. No RNG, no world state.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 from livingworld.engine.knowledge import Knowledge
 
@@ -28,21 +29,23 @@ def ambition(k: Knowledge, c: int) -> float:
 
 
 def choose_scheme(
-    k: Knowledge, schemer: int, targets: Sequence[tuple[int, str, int]], noise: float
+    k: Knowledge, schemer: int, targets: Sequence[tuple[Any, ...]], noise: float
 ) -> tuple[int, str] | None:
     """The scheme ``schemer`` would start now as ``(target, kind)``, or None."""
     amb = ambition(k, schemer)
     shadow = k.aptitude(schemer, "shadow")
     best: tuple[int, str] | None = None
     best_score = START_THRESHOLD
-    for target, relation, stake in targets:
+    for tup in targets:
+        target, relation, stake = tup[0], tup[1], tup[2]
+        title = tup[3] if len(tup) > 3 else None
         if not k.alive(target) or target == schemer:
             continue
         hate = -0.03 * k.opinion(schemer, target)
         options: list[tuple[str, float]] = []
         if relation in ("claim_holder", "sibling"):
             options.append(("murder", amb + hate + 0.5 * stake + 0.08 * (shadow - 8) - 2.2))
-        if relation == "claim_holder" and not k.has_claim_on(schemer, target):
+        if relation == "claim_holder" and (title is None or not k.has_claim_on(schemer, title)):
             options.append(("fabricate_claim", amb + 0.5 + 0.05 * (shadow - 8) - 1.0))
         if relation == "liege":
             options.append(("sway", 0.3 * amb - 0.03 * k.opinion(target, schemer) - 0.6))

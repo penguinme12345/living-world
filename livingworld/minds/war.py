@@ -37,6 +37,9 @@ def _trait_bonus(traits: tuple[str, ...]) -> float:
     return b
 
 
+EMPIRE_REACH = 85
+
+
 def choose_war(
     k: Knowledge, ruler: int, title: int, *, act_roll: float, opportunism_ok: bool
 ) -> WarIntent | None:
@@ -50,19 +53,21 @@ def choose_war(
     if gold < -income:
         return None  # cannot pay for an army
     reach = sum(k.province_count(c) for c in k.crowns(ruler))
-    sprawl = 0.08 * max(0, reach - 60)  # an overstretched ruler stops conquering
+    if reach >= EMPIRE_REACH:
+        return None  # no ruler conquers past this many provinces
+    sprawl = 0.12 * max(0, reach - 55)  # an overstretched ruler stops conquering
     best: WarIntent | None = None
     for target in k.neighbour_titles(title):
         defender = k.holder(target)
         if defender is None or defender == ruler or k.wars_of(target):
             continue
-        betray = False
-        if k.is_allied(title, target):
-            if not diplomacy.consider_betrayal(k, ruler, defender):
-                continue
-            betray = True
         theirs = max(1, k.strength(target))
         ratio = own / theirs
+        betray = False
+        if k.is_allied(title, target):
+            if not diplomacy.consider_betrayal(k, ruler, defender, ratio):
+                continue
+            betray = True
         if ratio < 0.8:
             continue
         pretexts = k.pretexts(ruler, target)
@@ -84,13 +89,13 @@ def choose_war(
         score += 0.4 * min(3.0, k.province_count(target) / max(1.0, k.province_count(title)))
         score -= sprawl
         if betray:
-            score -= 0.6
+            score += 1.0  # a weak ally is easy prey
             why.append("betrayal")
         if ratio > 1.3:
             why.append("stronger")
         if score > WAR_THRESHOLD and (best is None or score > best.score):
             best = WarIntent(target, pretext, tuple(goal), round(score, 3), tuple(why))
-    if best is None or act_roll >= 0.22:
+    if best is None or act_roll >= 0.17:
         return None
     return best
 

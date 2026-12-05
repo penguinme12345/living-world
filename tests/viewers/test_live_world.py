@@ -180,7 +180,7 @@ def test_viewing_does_not_change_the_world() -> None:
     direct = LiveSession.create(SEED, None, **SMALL)
     try:
         direct.step(36)
-        page = direct.events(0, 5000)
+        page = direct.events(0, 5000, truth=True)
         assert [e.to_dict() for e in page.events] == via_viewer
         assert direct.state().to_dict() == state_viewer
     finally:

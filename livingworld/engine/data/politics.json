@@ -12,7 +12,8 @@
     "estate_drain": 0.25,
     "bankrupt_years": 2.0,
     "loan_rate_bp": 800,
-    "war_borrow_share": 0.5,
+    "war_borrow_share": 1.2,
+    "thin_borrow_share": 0.25,
     "build_margin_years": 1.0
   },
   "buildings": {
@@ -31,7 +32,7 @@
     "max_war_months": 120,
     "min_war_months": 18,
     "opportunism_cooldown_years": 15,
-    "cooldown_years": 18,
+    "cooldown_years": 23,
     "max_active_wars": 8,
     "decision_period": 3,
     "siege_base_months": 5,

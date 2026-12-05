@@ -216,9 +216,10 @@ march, all caused by the faction and the war.
 **Intrigue.** `scheme.started` is **secret** (`visibility: secret`) and records everything the
 roll decided: `success`, `ends_turn`, `discovery_turn`, `known_by`. Chronicle, house pages and
 feeds hide secret events; a secret becomes public knowledge only through `scheme.discovered`
-(public). A murder is an ordinary `character.died` with `cause: murder` and an `apparent_cause`
-detail (`illness`, `mishap`, `old_age`) which is what the summary shows until the scheme is
-discovered. `secret.learned` (secret) lists who learned what; minds read secrets only through
+(public). A murder is an ordinary public `character.died` whose `cause` is the *apparent* cause
+(`illness`, `mishap`, `old_age`) with no `caused_by`; the secret `scheme.succeeded` (details
+`scheme, kind, death`) is emitted after it and names the death. Opinions caused by a secret
+(`swayed`, `blackmailed`, `murdered_kin`) are secret events; `exposed` and `kin_executed` are public. `secret.learned` (secret) lists who learned what; minds read secrets only through
 Knowledge. The truth view (`PoliticsSnapshot.schemes`, `.secrets`) is for debug viewers.
 
 | Type | Systems | Actors (kind: role) | Place | details | summary params | Key variants |
@@ -275,6 +276,23 @@ Changed existing types (same shapes, new values):
 | `kind` (scheme) | `murder`, `fabricate_claim`, `sway`, `blackmail` |
 | `reason` (scheme.failed) | `foiled`, `schemer_died`, `target_dead` |
 | `how` (secret.learned) | `discovery`, `rumour` (open) |
+
+## Story beats and arcs (Step 3c)
+
+Beats and arcs are **not events**: they are pure functions of the log (`metrics/stories.py`
+`detect_beats`, `metrics/arcs.py` `detect_arcs`), read through `api.story_beats(...)`,
+`api.story_arcs(...)` and `api.notable(character)`.
+
+Beat types (`StoryBeat.beat`): `conquest`, `decisive_battle`, `fortress_fell`, `slain_in_battle`,
+`bankruptcy`, `dynasty_extinction`, `long_war`, plus (3c) `betrayal` (`alliance.broken`),
+`usurpation`, `independence` (`title.passed`), `plot_exposed` (`scheme.discovered`), `execution`,
+`assassination` (`character.died` cause `execution` / `murder`) and `uprising_won`.
+
+Arc kinds (`StoryArc.kind`): `feud`, `revolt`, `betrayal`, `war`, `rise`, `fall`, `succession`,
+`unlikely_heir`. Id = `"<kind>-<first event id>"`. Status `running` until the story ends or has
+had no news for twelve years. `interest` is 0..100 with diminishing returns. Arcs read the whole
+log (the narrator's truth view); `secret` is true when a beat comes from a hidden plot or a
+disguised murder.
 
 ## Chronicle selection
 

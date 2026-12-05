@@ -1,0 +1,220 @@
+{
+  "$defs": {
+    "GameDate": {
+      "additionalProperties": true,
+      "description": "In-world date. ``month`` is 1..12.",
+      "properties": {
+        "month": {
+          "maximum": 12,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "year": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "month",
+        "year"
+      ],
+      "type": "object"
+    },
+    "StoryArc": {
+      "additionalProperties": true,
+      "description": "A running story: related beats grouped by a pure function over the log (Step 3c).",
+      "properties": {
+        "beats": {
+          "items": {
+            "$ref": "#/$defs/StoryBeat"
+          },
+          "type": "array"
+        },
+        "ended_turn": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "interest": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "last": {
+          "$ref": "#/$defs/GameDate"
+        },
+        "last_turn": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "secret": {
+          "type": "boolean"
+        },
+        "started": {
+          "$ref": "#/$defs/GameDate"
+        },
+        "started_turn": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "subjects": {
+          "items": {
+            "$ref": "#/$defs/SubjectRef"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "turning_point": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "beats",
+        "ended_turn",
+        "id",
+        "interest",
+        "kind",
+        "last",
+        "last_turn",
+        "started",
+        "started_turn",
+        "status",
+        "subjects",
+        "summary",
+        "title",
+        "turning_point"
+      ],
+      "type": "object"
+    },
+    "StoryBeat": {
+      "additionalProperties": true,
+      "description": "A story beat found by a pure function over the log (``api.story_beats``); never an event.",
+      "properties": {
+        "beat": {
+          "type": "string"
+        },
+        "cause_events": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "date": {
+          "$ref": "#/$defs/GameDate"
+        },
+        "secret": {
+          "type": "boolean"
+        },
+        "subjects": {
+          "items": {
+            "$ref": "#/$defs/SubjectRef"
+          },
+          "type": "array"
+        },
+        "text": {
+          "type": "string"
+        },
+        "turn": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "beat",
+        "cause_events",
+        "date",
+        "subjects",
+        "text",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "SubjectRef": {
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:story_arcs:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Running and ended story arcs, most interesting first. Arcs with `secret` true use hidden events: a public view leaves them out. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "arcs": {
+      "items": {
+        "$ref": "#/$defs/StoryArc"
+      },
+      "type": "array"
+    },
+    "names": {
+      "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+      "type": "object"
+    },
+    "schema": {
+      "const": "livingworld.story_arcs",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "turn": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "turn",
+    "world_id"
+  ],
+  "title": "Living World story arcs",
+  "type": "object"
+}

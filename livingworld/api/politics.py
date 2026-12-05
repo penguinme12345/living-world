@@ -15,7 +15,6 @@ from livingworld.contracts import (
     PoliticsSnapshot,
     SchemeView,
     SecretView,
-    StoryBeatPage,
     UprisingView,
     WarView,
 )
@@ -24,7 +23,6 @@ from livingworld.engine.politics.state import Army, Loan, War
 from livingworld.engine.politics.truth import war_info
 from livingworld.engine.state import World
 from livingworld.eventlog import EventStore
-from livingworld.metrics.stories import detect_beats
 
 ENDED_WAR_YEARS = 20  # ended wars stay in the snapshot this long
 HISTORY_YEARS = 300
@@ -130,7 +128,7 @@ def _recent(world: World, ended: int | None) -> bool:
     return ended is None or ended >= world.turn - ENDED_WAR_YEARS * 12
 
 
-def _b_views(world: World) -> dict[str, list]:  # type: ignore[type-arg]
+def _b_views(world: World, truth: bool = False) -> dict[str, list]:  # type: ignore[type-arg]
     """The 3c-3e collections: active items plus those ended in the last 20 years. Schemes and
     secrets are the truth view (debug only); the people-facing story is the event log."""
     pol, ps = world.politics, world.people
@@ -174,17 +172,21 @@ def _b_views(world: World) -> dict[str, list]:  # type: ignore[type-arg]
             SchemeView(
                 id=x.id, kind=x.kind, schemer=x.schemer, target=x.target,
                 accomplices=list(x.accomplices), started_turn=x.started_turn,
-                ends_turn=x.ends_turn, outcome=x.outcome, discovered_turn=x.discovered_turn,
+                ends_turn=x.ends_turn if truth else (x.discovered_turn or x.started_turn),
+                outcome=x.outcome, discovered_turn=x.discovered_turn, truth=truth,
             )
-            for x in pol.schemes if x.outcome is None or x.ends_turn >= world.turn - 240
+            for x in pol.schemes
+            if (x.outcome is None or x.ends_turn >= world.turn - 240)
+            and (truth or x.discovered_turn is not None)
         ],
         "secrets": [
             SecretView(
-                id=x.id, kind=x.kind, event_id=x.event_id, subject=x.subject,
-                known_by=list(x.known_by), created_turn=x.created_turn,
-                exposed_turn=x.exposed_turn,
+                id=x.id, kind=x.kind, event_id=x.event_id if truth else None, subject=x.subject,
+                known_by=list(x.known_by) if truth else [], created_turn=x.created_turn,
+                exposed_turn=x.exposed_turn, truth=truth,
             )
-            for x in pol.secrets if x.created_turn >= world.turn - 240
+            for x in pol.secrets
+            if x.created_turn >= world.turn - 240 and (truth or x.exposed_turn is not None)
         ][-200:],
     }  # fmt: skip
 
@@ -223,7 +225,7 @@ class PoliticsReads:
             out[f"loan:{ln.id}"] = f"Loan {ln.id}"
         return out
 
-    def politics(self) -> PoliticsSnapshot:
+    def politics(self, *, truth: bool = False) -> PoliticsSnapshot:
         """Active wars (plus those ended in the last 20 years), active armies (at most 200,
         biggest first) and open loans."""
         world = self._world_for_names()
@@ -246,10 +248,10 @@ class PoliticsReads:
         return PoliticsSnapshot(
             world_id=world.config.world_id, turn=world.turn, wars=wars, armies=armies,
             loans=loans, names=self._political_names(wars, armies, loans),
-            **_b_views(world),
+            **_b_views(world, truth),
         )  # fmt: skip
 
-    def war(self, war_id: int) -> WarView | None:
+    def war(self, war_id: int, *, truth: bool = False) -> WarView | None:
         world = self._world_for_names()
         pol = world.politics
         if not 0 <= war_id < len(pol.wars):
@@ -300,25 +302,3 @@ class PoliticsReads:
             income=income, army_upkeep=upkeep, debt=debt, interest=interest,
             history=history, creditors=creditors, names=names,
         )  # fmt: skip
-
-    def story_beats(self, after_turn: int = 0, limit: int = 200) -> StoryBeatPage:
-        """Story beats found in the log (a pure function of it), oldest first, after
-        ``after_turn``; at most ``limit`` (the newest ones when more exist)."""
-        from livingworld.api.people import entity_name
-
-        world = self._world_for_names()
-
-        def names(kind: str, id_: int) -> str | None:
-            return entity_name(world, kind, id_)
-
-        def records():  # type: ignore[no-untyped-def]
-            after = 0
-            while True:
-                page = self._store.page(after, 5000)
-                yield from page.events
-                if page.next_after_id is None:
-                    return
-                after = page.next_after_id
-
-        beats = detect_beats(records(), names, after_turn=after_turn)
-        return StoryBeatPage(world_id=world.config.world_id, beats=beats[-max(1, limit) :])

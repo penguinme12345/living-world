@@ -503,14 +503,18 @@ const ROUTES = {
 };
 
 function parseHash() {
-  const m = /^#\/([a-z]+)(?:\/(\d+))?$/.exec(location.hash);
+  const m = /^#\/([a-z]+)(?:\/([\w-]+))?$/.exec(location.hash);
   if (!m) return null;
-  return { kind: m[1], id: m[2] === undefined ? null : Number(m[2]) };
+  const numeric = m[2] !== undefined && /^\d+$/.test(m[2]);
+  return { kind: m[1], id: m[2] === undefined ? null : numeric ? Number(m[2]) : m[2] };
 }
 
 async function renderRoute() {
   const r = parseHash();
-  if (!r || !ROUTES[r.kind]) return;
+  if (!r) { location.hash = "#/stories"; return; }
+  if (!ROUTES[r.kind]) return;
+  S.truthPage = r.kind === "intrigue";
+  if (!["stories", "arc"].includes(r.kind) && S.view !== "map") setView("map");
   if (r.kind !== "province" && S.selected !== null) { S.selected = null; renderMap(); }
   try {
     await ROUTES[r.kind](r.id);

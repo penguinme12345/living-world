@@ -49,6 +49,8 @@ STEP3_ACTIVE = {
     "war_realm_year_share",
     "bankruptcies_per_century",
     "event_family_max_share",
+    "event_type_variety",
+    "story_beats_min_per_type",
 }
 STEP1_ACTIVE = {
     "determinism_replay_match",
@@ -69,7 +71,7 @@ NO_BAND = {
     "characters_alive",
 }
 #: Step 1 decisions: measured but not gating until a later step.
-NOT_YET_GATES = {"event_type_max_share", "events_per_year"}
+NOT_YET_GATES = {"events_per_year"}
 
 
 def test_entries_are_well_formed_definitions() -> None:

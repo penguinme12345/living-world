@@ -268,7 +268,6 @@ def resolve_peace(ctx: TurnContext, w: War, forced: bool) -> None:
     captors = {
         pol.armies[a.id].commander for a in pol.armies if a.war == w.id and a.commander is not None
     }
-    captors |= {winner, loser}
     prisoners = [cid for cid in ps.living if ps.characters[cid].captor in captors]
     ended = ctx.emit(
         "war.ended",

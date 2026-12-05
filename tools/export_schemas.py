@@ -47,10 +47,12 @@ from livingworld.contracts import (
     MAP_SNAPSHOT_SCHEMA,
     MAX_SAFE_INT,
     NO_PROVINCE,
+    NOTABLE_SCHEMA,
     PEOPLE_SCHEMA_VERSION,
     QUALITY_REPORT_SCHEMA,
     QUALITY_REPORT_SCHEMA_VERSION,
     STATE_SNAPSHOT_SCHEMA,
+    STORY_ARCS_SCHEMA,
     VERDICTS,
     VISIBILITIES,
     WORLD_INFO_SCHEMA,
@@ -67,9 +69,12 @@ from livingworld.contracts import (
     EventRecord,
     FamilyTree,
     GameDate,
+    Goal,
     HouseView,
     MapSnapshot,
     Metric,
+    NotableMoment,
+    NotableView,
     OpinionView,
     Point,
     ProvinceInfo,
@@ -82,6 +87,10 @@ from livingworld.contracts import (
     SeedValue,
     SkillView,
     StateSnapshot,
+    StoryArc,
+    StoryArcPage,
+    StoryBeat,
+    SubjectRef,
     Summary,
     TargetBand,
     TitleView,
@@ -469,6 +478,50 @@ def example_chronicle_page() -> ChroniclePage:
     )
 
 
+def example_story_arcs() -> StoryArcPage:
+    when = GameDate.from_turn(15, first_year=EXAMPLE_FIRST_YEAR)
+    beat = StoryBeat(
+        beat="betrayal",
+        turn=15,
+        date=when,
+        subjects=[SubjectRef(kind="character", id=2)],
+        cause_events=[4],
+        text="Corin broke faith with his brother.",
+    )
+    arc = StoryArc(
+        id="feud-2",
+        kind="feud",
+        status="running",
+        title="The feud of Corin and Aldric",
+        summary="Two brothers will not share a hall.",
+        subjects=[SubjectRef(kind="character", id=2)],
+        beats=[beat],
+        turning_point=0,
+        interest=64,
+        started_turn=15,
+        last_turn=15,
+        ended_turn=None,
+        started=when,
+        last=when,
+        secret=False,
+    )
+    return StoryArcPage(world_id=EXAMPLE_WORLD, turn=15, arcs=[arc], names=EXAMPLE_PEOPLE_NAMES)
+
+
+def example_notable_view() -> NotableView:
+    when = GameDate.from_turn(15, first_year=EXAMPLE_FIRST_YEAR)
+    return NotableView(
+        id=2, name="Corin", house=0, house_name="House Aldric", sex="male", age=28, living=True,
+        traits=["proud"], titles=["Ruler of the Crown of Lian"],
+        who="Corin is a proud man of twenty-eight.",
+        wants=[
+            Goal(kind="crown", text="Wants to win the Crown of Lian.", strength=0.8, secret=False)
+        ],
+        history=[NotableMoment(event_id=4, turn=15, date=when, text="Corin was born.")],
+        arcs=["feud-2"], names=EXAMPLE_PEOPLE_NAMES,
+    )  # fmt: skip
+
+
 def example_run_status() -> RunStatus:
     return RunStatus(
         world_id=EXAMPLE_WORLD,
@@ -522,6 +575,10 @@ CONSTS: dict[tuple[type, str], Any] = {
     (FamilyTree, "schema_version"): PEOPLE_SCHEMA_VERSION,
     (ChroniclePage, "schema"): CHRONICLE_PAGE_SCHEMA,
     (ChroniclePage, "schema_version"): PEOPLE_SCHEMA_VERSION,
+    (StoryArcPage, "schema"): STORY_ARCS_SCHEMA,
+    (StoryArcPage, "schema_version"): PEOPLE_SCHEMA_VERSION,
+    (NotableView, "schema"): NOTABLE_SCHEMA,
+    (NotableView, "schema_version"): PEOPLE_SCHEMA_VERSION,
 }
 
 #: Open string sets per (type, field): listed as examples, never enforced.
@@ -767,6 +824,20 @@ ROOT_TYPES: tuple[RootType, ...] = (
         "Living World chronicle page",
         "One house's chronicle: rendered event lines, oldest first, paged by event id.",
         example_chronicle_page,
+    ),
+    RootType(
+        StoryArcPage, "story_arcs", PEOPLE_SCHEMA_VERSION,
+        "Living World story arcs",
+        "Running and ended story arcs, most interesting first. Arcs with `secret` true use "
+        "hidden events: a public view leaves them out.",
+        example_story_arcs,
+    ),
+    RootType(
+        NotableView, "notable_view", PEOPLE_SCHEMA_VERSION,
+        "Living World notable view",
+        "A notable character: who they are, what they want (goals marked `secret` are hidden "
+        "plans) and their own history.",
+        example_notable_view,
     ),
 )  # fmt: skip
 

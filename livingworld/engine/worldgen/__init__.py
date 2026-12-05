@@ -15,7 +15,7 @@ from livingworld.engine.state import Border, Grid, Province, World, compute_map_
 from livingworld.engine.worldgen import climate, hydrology, names, noise, provinces
 from livingworld.engine.worldgen.climate import TERRAIN_LEGEND
 
-GENERATOR_VERSION: Final = 1
+GENERATOR_VERSION: Final = 2
 
 __all__ = ["GENERATOR_VERSION", "TERRAIN_LEGEND", "generate"]
 

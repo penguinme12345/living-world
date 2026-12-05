@@ -52,9 +52,8 @@ def emit_death(
         place=ops.seat_place(world, house),
         details={
             "character": cid,
-            "cause": cause,
+            "cause": apparent or cause,
             "age": age,
-            **({} if apparent is None else {"apparent_cause": apparent}),
         },
         caused_by=caused_by or [],
         summary_params={"cause": apparent or cause, "age": age},

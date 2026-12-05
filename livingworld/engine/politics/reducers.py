@@ -126,6 +126,8 @@ def loan_repaid(world: World, record: EventRecord) -> None:
     if type(lid) is not int or not 0 <= lid < len(world.politics.loans):
         raise _err(record, f"no loan {lid!r}")
     ln = world.politics.loans[lid]
+    if ln.closed_turn is not None:
+        raise _err(record, f"loan {lid} already closed")
     _char(world, record, ln.borrower).gold -= ln.principal
     _char(world, record, ln.lender).gold += ln.principal
     _close_loan(world, record, "repaid")

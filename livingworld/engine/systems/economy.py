@@ -196,7 +196,11 @@ def loans(ctx: TurnContext) -> None:
     for cid in rulers:
         c = ps.characters[cid]
         at_war = any(pol.wars_of(t) for t in rules.crowns_of(world, cid))
-        short = c.gold < 0 or (at_war and c.gold < eco["war_borrow_share"] * c.income)
+        short = (
+            c.gold < 0
+            or (at_war and c.gold < eco["war_borrow_share"] * c.income)
+            or c.gold < eco["thin_borrow_share"] * c.income
+        )
         if not short or cid in borrowing or c.income <= 0 or c.captor is not None:
             continue
         if c.gold < 0 and -c.gold > eco["bankrupt_years"] * 0.6 * max(150, c.income):

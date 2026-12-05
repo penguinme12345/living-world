@@ -72,6 +72,9 @@ def leave_court(ctx: TurnContext) -> None:
             ps.houses[house].head == cid or len(ps.houses[house].members) <= 1
         ):
             continue  # a house's head and its last member stay
+        pol = ctx.world.politics
+        if any(cid in (pol.loans[i].borrower, pol.loans[i].lender) for i in pol.open_loans):
+            continue  # a man with an open loan stays at court until it is settled
         if any(
             ps.characters[k].living
             and ps.characters[k].age(ctx.turn) < get_species(ps.characters[k].species).maturity_age

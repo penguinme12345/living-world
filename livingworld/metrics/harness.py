@@ -28,7 +28,7 @@ from livingworld.engine.config import TURNS_PER_YEAR
 from livingworld.engine.events import bookkeeping_types
 from livingworld.engine.people import invariants
 from livingworld.engine.state import World
-from livingworld.metrics.political import political_stats
+from livingworld.metrics.political import GATE_BEATS, political_stats
 from livingworld.metrics.registry import METRICS
 from livingworld.metrics.report import build_report
 
@@ -243,6 +243,7 @@ POLITICAL_METRICS: dict[str, tuple[str, float]] = {
     "plot_discovery_share": ("plot_discovery_share", 1.0),
     "murders_per_century": ("murders", -2.0),
     "secrets_learned_per_century": ("secrets_learned", -2.0),
+    "event_type_variety": ("type_variety", 1.0),
 }
 
 
@@ -352,6 +353,23 @@ def compute_metrics(runs: Sequence[SeedRun]) -> list[Metric]:
             ps = per_seed(lambda r: float(r.orphaned_vassals))
             value = max(sv.value or 0.0 for sv in ps)
             detail = {"other_violations": {str(r.seed): r.other_violations for r in runs}}
+        elif m.name == "story_beats_min_per_type":
+            ps = per_seed(lambda r: float(r.political.get("story_beat_min_per_century", 0.0)))
+            value = min(sv.value or 0.0 for sv in ps)
+            counts = {str(r.seed): r.political.get("beat_counts", {}) for r in runs}
+            detail = {
+                "gate_beats": list(GATE_BEATS),
+                "rarest_type_by_seed": {
+                    str(r.seed): min(
+                        GATE_BEATS, key=lambda b, r=r: r.political.get("beat_counts", {}).get(b, 0)
+                    )
+                    for r in runs
+                },
+                "min_count_by_seed": {
+                    str(r.seed): min(counts[str(r.seed)].get(b, 0) for b in GATE_BEATS)
+                    for r in runs
+                },
+            }
         elif m.name in POLITICAL_METRICS:
             key, scale = POLITICAL_METRICS[m.name]
             ps = [SeedValue(seed=r.seed, value=_pol(r, key, scale)) for r in runs]
@@ -436,7 +454,8 @@ def run_seeds(
         "houses, invariants, economy (treasury ratios) and war (wars, map share, border "
         "changes) are measured; later-step metrics stay pending, so overall is at best "
         "incomplete.",
-        "event_type_max_share is not a gate until Step 3. Reign length is read from the log "
+        "event_type_max_share is a gate (<= 0.30, bookkeeping excluded). Reign length is read "
+        "from the log "
         "(non-genesis reigns of Marches and Crowns).",
     ]
     if overrides:

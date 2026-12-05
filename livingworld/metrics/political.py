@@ -10,6 +10,17 @@ from collections.abc import Iterable
 from typing import Any
 
 from livingworld.contracts import EventRecord
+from livingworld.engine.events import bookkeeping_types
+from livingworld.metrics.stories import BeatDetector
+
+GATE_BEATS = (
+    "betrayal",
+    "usurpation",
+    "assassination",
+    "dynasty_extinction",
+    "comeback",
+    "great_realm_fall",
+)
 
 TURNS_PER_YEAR = 12
 
@@ -37,8 +48,16 @@ def political_stats(events: Iterable[EventRecord], years: int) -> dict[str, Any]
     indep: dict[int, str] = {}
     resolved_up = [0, 0]  # crushed, succeeded
     plots_ok = 0
+    skip = set(bookkeeping_types())
+    det = BeatDetector(lambda _k, _i: None)
+    beats: dict[str, int] = {}
+    windows: dict[int, set[str]] = {}
     for e in events:
         t = e.type
+        for bt in det.feed(e):
+            beats[bt.beat] = beats.get(bt.beat, 0) + 1
+        if t not in skip:
+            windows.setdefault(e.turn // (100 * TURNS_PER_YEAR), set()).add(t)
         if t == "alliance.formed" and e.details.get("renewal"):
             t = "alliance.renewed"  # a later marriage binding an existing pact is not a new one
         c[t] = c.get(t, 0) + 1
@@ -52,8 +71,8 @@ def political_stats(events: Iterable[EventRecord], years: int) -> dict[str, Any]
             resolved_up[1] += 1
         elif t == "scheme.succeeded" and e.details.get("kind") != "sway":
             plots_ok += 1
-        elif t == "character.died" and e.details.get("cause") == "murder":
-            c["murder"] = c.get("murder", 0) + 1
+            if e.details.get("kind") == "murder":
+                c["murder"] = c.get("murder", 0) + 1
         if t == "war.declared":
             wars[e.details["war"]] = [e.turn, None, e.details["kind"]]
         elif t == "war.ended":
@@ -96,7 +115,18 @@ def political_stats(events: Iterable[EventRecord], years: int) -> dict[str, Any]
     closed = (
         c.get("scheme.discovered", 0) + c.get("scheme.succeeded", 0) + c.get("scheme.failed", 0)
     )
+    span = max(1, years)
+    full = (
+        [w for w in windows.values()]
+        if years < 100
+        else [v for k, v in windows.items() if (k + 1) * 100 <= years] or list(windows.values())
+    )
     return {
+        "beat_counts": dict(sorted(beats.items())),
+        "story_beat_min_per_century": round(
+            min(beats.get(b, 0) for b in GATE_BEATS) * 100 / span, 3
+        ),
+        "type_variety": round(sum(len(v) for v in full) / len(full), 2) if full else 0.0,
         "alliances_formed": c.get("alliance.formed", 0),
         "alliance_pacts": c.get("alliance.formed", 0),
         "betrayals": c.get("alliance.broken", 0),

@@ -90,13 +90,13 @@ METRICS: tuple[Metric, ...] = (
         aggregation=MAX,
         low=None,
         high=0.30,
-        gate=False,
+        gate=True,
         description="Catches one system dominating the world (the old CivSim was 88% war).",
         how="Per seed: count events by type over the whole run, excluding bookkeeping types "
         "(calendar.*, listed in detail.excluded_types); largest count divided by the rest. "
         "detail.top_type names the type. Headline: worst seed. Band 0.30 (D-34); bookkeeping "
         "types (calendar.*, treasury.settled, realm.year_tallied, crowd.year_tallied) are "
-        "excluded. Becomes a gate in the final Step 3 pass.",
+        "excluded. A gate since the Step 3 gate pass.",
         active=True,
     ),
     _metric(
@@ -274,9 +274,11 @@ METRICS: tuple[Metric, ...] = (
         aggregation=MEAN,
         low=12.0,
         high=None,
-        gate=False,
+        gate=True,
         description="Catches worlds that only do a few things.",
-        how="Number of distinct event types seen in each 100-year window, averaged over windows.",
+        how="Number of distinct event types (bookkeeping excluded) seen in each full 100-year "
+        "window, averaged over windows and then over seeds.",
+        active=True,
     ),
     _metric(
         "realm_max_map_share_years",
@@ -516,7 +518,7 @@ METRICS: tuple[Metric, ...] = (
         high=15.0,
         gate=False,
         description="Murder is a story, not a plague.",
-        how="`character.died` with cause murder, times 100 / years simulated.",
+        how="`scheme.succeeded` with kind murder, times 100 / years simulated.",
         active=True,
     ),
     _metric(
@@ -536,15 +538,18 @@ METRICS: tuple[Metric, ...] = (
         "story_beats_min_per_type",
         "Fewest story beats of any kind",
         step="3",
-        unit="count",
+        unit="count_per_century",
         aggregation=MIN,
-        low=3.0,
+        low=1.0,
         high=None,
         gate=True,
         description="Catches story beat types that never happen.",
-        how="Per run: count each detected beat type (betrayal, usurpation, ruler assassinated, "
-        "house extinction, comeback, fall of a great realm); take the smallest count. "
-        "Headline: worst seed.",
+        how="Per seed: count each of six beat types found by `metrics/stories.py` (betrayal, "
+        "usurpation, assassination = a ruler murdered, dynasty extinction, comeback, fall of a "
+        "great realm), take the rarest and scale to a century. Headline: worst seed. 1.0 per "
+        "century is the plan's three of each type in a 300-year run. The detectors are the "
+        "ones the api serves.",
+        active=True,
     ),
     _metric(
         "betrayals_per_century",

@@ -1,0 +1,47 @@
+{
+  "age": 28,
+  "arcs": [
+    "feud-2"
+  ],
+  "history": [
+    {
+      "date": {
+        "month": 4,
+        "year": 2
+      },
+      "event_id": 4,
+      "text": "Corin was born.",
+      "turn": 15
+    }
+  ],
+  "house": 0,
+  "house_name": "House Aldric",
+  "id": 2,
+  "living": true,
+  "name": "Corin",
+  "names": {
+    "character:0": "Aldric Vell",
+    "character:1": "Bera",
+    "character:2": "Corin Vell",
+    "house:0": "House Vell",
+    "title:2": "Crown of Vell"
+  },
+  "schema": "livingworld.notable",
+  "schema_version": 1,
+  "sex": "male",
+  "titles": [
+    "Ruler of the Crown of Lian"
+  ],
+  "traits": [
+    "proud"
+  ],
+  "wants": [
+    {
+      "kind": "crown",
+      "secret": false,
+      "strength": 0.8,
+      "text": "Wants to win the Crown of Lian."
+    }
+  ],
+  "who": "Corin is a proud man of twenty-eight."
+}

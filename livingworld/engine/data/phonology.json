@@ -1,27 +1,27 @@
 {
-  "_doc": "Phonotactic templates for place names. Each world assigns templates to culture groups and perturbs weights from its seed. Invented for Living World; not taken from any game.",
+  "_doc": "Phonotactic templates for place and personal names. Each culture draws from one template: consonant-vowel syllables from its onsets and vowels, an optional soft coda, and sometimes a closing ending. Weights are perturbed from the world seed. Invented for Living World; not taken from any game.",
   "river": {
-    "onsets": ["l", "m", "n", "v", "r", "th", "s", "el", "al", "w", ""],
+    "onsets": ["l", "m", "n", "v", "r", "th", "s", "el", "al", "w", "y"],
     "vowels": ["a", "e", "i", "o", "ae", "ia", "ei"],
-    "codas": ["n", "l", "th", "r", "nn", "s", ""],
-    "endings": ["wen", "ra", "lin", "ith", "mere", "dell", "ane"]
+    "codas": ["n", "l", "th", "r", "s", ""],
+    "endings": ["wen", "ra", "lin", "ith", "mere", "del", "ane", "iel"]
   },
   "upland": {
-    "onsets": ["k", "g", "d", "dr", "gr", "kh", "t", "br", "st", "h"],
-    "vowels": ["a", "o", "u", "au", "e"],
-    "codas": ["k", "rk", "g", "n", "d", "rn", "st", "ld"],
-    "endings": ["hold", "crag", "dun", "gard", "tor", "rok", "mund"]
+    "onsets": ["k", "g", "d", "dr", "gr", "kh", "t", "br", "st", "h", "r", "v"],
+    "vowels": ["a", "o", "u", "e", "au"],
+    "codas": ["rn", "n", "r", "ld", "st", "m", ""],
+    "endings": ["hold", "dun", "gard", "thor", "mund", "ric", "vald", "orn"]
   },
   "coastal": {
-    "onsets": ["s", "sh", "z", "ss", "c", "f", "ph", "sal", "esh"],
-    "vowels": ["e", "i", "a", "y", "ea", "io"],
-    "codas": ["s", "sh", "th", "n", "x", "z", ""],
-    "endings": ["salt", "port", "sey", "wick", "shore", "esse", "ith"]
+    "onsets": ["s", "sh", "z", "c", "f", "l", "m", "n", "t", "sal", "esh"],
+    "vowels": ["e", "i", "a", "o", "ea", "io"],
+    "codas": ["s", "n", "th", "l", "r", ""],
+    "endings": ["sey", "wick", "ia", "ith", "esse", "mar", "ora", "ine"]
   },
   "marsh": {
-    "onsets": ["b", "m", "w", "f", "h", "bl", "gw", "p", "fen"],
-    "vowels": ["o", "u", "e", "oo", "ou", "a"],
-    "codas": ["m", "b", "ck", "l", "rr", "g", ""],
-    "endings": ["mire", "bog", "sop", "well", "low", "ham", "by"]
+    "onsets": ["m", "n", "w", "f", "h", "v", "d", "l", "fen"],
+    "vowels": ["o", "u", "e", "a", "ou", "ia"],
+    "codas": ["m", "l", "n", "r", "th", ""],
+    "endings": ["mire", "well", "moor", "mar", "wyn", "hollow", "ford", "ley"]
   }
 }

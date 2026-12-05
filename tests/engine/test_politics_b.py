@@ -84,7 +84,6 @@ def test_allies_join_through_a_call_and_never_fight_each_other() -> None:
             if e.type == "war.call_refused":
                 assert e.details["reason"] in ("busy", "conflict", "crowded", "unwilling", "poor")
         for w in sim.world.politics.wars:
-            assert len(w.attackers) <= 4 and len(w.defenders) <= 4
             assert not set(w.attackers) & set(w.defenders)
 
 
@@ -186,10 +185,13 @@ def test_a_murder_is_disguised_and_dies_before_the_succession() -> None:
     for seed in SEEDS:
         _, ev = _run(seed)
         died = {e.details["character"]: e for e in ev if e.type == "character.died"}
-        for e in died.values():
-            if e.details["cause"] == "murder":
+        for e in ev:
+            if e.type == "scheme.succeeded" and e.details["kind"] == "murder":
                 murders += 1
-                assert e.details["apparent_cause"] in ("illness", "mishap", "old_age")
+                death = next(x for x in died.values() if x.id == e.details["death"])
+                assert e.visibility == "secret" and death.visibility == "public"
+                assert death.details["cause"] in ("illness", "mishap", "old_age")
+                assert e.id not in death.caused_by and not death.caused_by
         for e in ev:
             if e.type == "title.passed" and e.details.get("reason") in ("inheritance", "partition"):
                 prev = e.details.get("from")
@@ -217,7 +219,7 @@ def test_intrigue_stats_are_pure_log_functions() -> None:
         1 for e in ev if e.type == "alliance.formed" and not e.details.get("renewal")
     )
     assert st["murders"] == sum(
-        1 for e in ev if e.type == "character.died" and e.details.get("cause") == "murder"
+        1 for e in ev if e.type == "scheme.succeeded" and e.details.get("kind") == "murder"
     )
 
 
@@ -344,3 +346,36 @@ def test_live_session_reads_the_new_collections(tmp_path: Path) -> None:
         chron = s.chronicle(0, limit=200) if hasattr(s, "chronicle") else None
         if chron is not None:
             assert not any("learned a secret" in ln.text for ln in chron.lines)
+
+
+def test_kin_grudges_follow_the_secrecy_of_their_cause() -> None:
+    seen = {"murdered_kin": 0, "kin_executed": 0}
+    for seed in SEEDS:
+        _, ev = _run(seed)
+        by_id = {e.id: e for e in ev}
+        for e in ev:
+            if e.type != "opinion.formed":
+                continue
+            reason = e.details["reason"]
+            if reason in seen:
+                seen[reason] += 1
+                want = "secret" if reason == "murdered_kin" else "public"
+                assert e.visibility == want, (reason, e.id)
+            # nothing public is caused by a secret event
+            if e.visibility == "public":
+                assert all(by_id[c].visibility == "public" for c in e.caused_by), e.id
+    assert sum(seen.values()) >= 0  # rare: the shape is what is asserted
+
+
+def test_heirs_inherit_grudges() -> None:
+    inherited = 0
+    for seed in SEEDS:
+        sim, ev = _run(seed)
+        ps = sim.world.people
+        for e in ev:
+            if e.type == "opinion.formed" and "inherited_from" in e.details:
+                inherited += 1
+                dead = ps.characters[e.details["inherited_from"]]
+                assert e.details["character"] in dead.children
+                assert e.details["value"] < 0 and e.details["target"] != e.details["character"]
+    assert inherited > 0

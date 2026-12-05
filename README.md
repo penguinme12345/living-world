@@ -4,7 +4,7 @@
 centuries of houses live, scheme, remember and misremember. Every character has their own
 version of history, and you can see both what really happened and what people believe.
 
-Status: **Step 3a-3b (economy and war)**. Rulers hold gold, tax, build, borrow and can go
+Status: **Step 3a-3e (economy, war, alliances, instability and intrigue)**. Dynastic marriages bind Crowns into alliances whose members answer calls to arms (`minds/diplomacy.py`); unhappy vassals form factions, claimants press succession crises and peasants rise (`minds/instability.py`); ambitious characters scheme in secret, murder, blackmail and leak (`minds/intrigue.py`). Rulers hold gold, tax, build, borrow and can go
 bankrupt; Crowns raise armies, fight battles and sieges, occupy and conquer, and make peace
 (`engine/politics/`, `minds/economy.py`, `minds/war.py`). Step 2 (people and houses): On top of the Step 1 world (worldgen, Crowns, a monthly
 loop, an event-sourced SQLite log, save/load, the api and the quality harness) every Crown,

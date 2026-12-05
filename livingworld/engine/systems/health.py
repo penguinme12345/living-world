@@ -31,7 +31,13 @@ def mortality_cause(mage: float, ill: bool, old_from: float, u: float, mishap: f
     return "illness"
 
 
-def emit_death(ctx: TurnContext, cid: int, cause: str, caused_by: list[int] | None = None) -> int:
+def emit_death(
+    ctx: TurnContext,
+    cid: int,
+    cause: str,
+    caused_by: list[int] | None = None,
+    apparent: str | None = None,
+) -> int:
     world = ctx.world
     c = world.people.characters[cid]
     age = c.age(ctx.turn)
@@ -44,9 +50,14 @@ def emit_death(ctx: TurnContext, cid: int, cause: str, caused_by: list[int] | No
         "character.died",
         actors=actors,
         place=ops.seat_place(world, house),
-        details={"character": cid, "cause": cause, "age": age},
+        details={
+            "character": cid,
+            "cause": cause,
+            "age": age,
+            **({} if apparent is None else {"apparent_cause": apparent}),
+        },
         caused_by=caused_by or [],
-        summary_params={"cause": cause, "age": age},
+        summary_params={"cause": apparent or cause, "age": age},
     )
     ops.maybe_extinct(ctx, house, cid, "died", ev)
     return ev

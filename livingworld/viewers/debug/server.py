@@ -68,6 +68,7 @@ STATIC_FILES = {
     "app.js": "text/javascript; charset=utf-8",
     "people.js": "text/javascript; charset=utf-8",
     "politics.js": "text/javascript; charset=utf-8",
+    "intrigue.js": "text/javascript; charset=utf-8",
     "tree.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
 }
@@ -624,6 +625,11 @@ def _political_names(pol: dict[str, Any], lookup: NameFn) -> dict[str, str]:
 # --------------------------------------------------------------------------------------------
 
 
+def public_only(events: Iterable[EventRecord], truth: bool = False) -> list[EventRecord]:
+    """Drop secret-visibility events from public feeds; only the debug-truth views keep them."""
+    return [e for e in events if truth or e.visibility != "secret"]
+
+
 def events_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
     def one(key: str) -> str | None:
         return query.get(key, [None])[-1]
@@ -636,12 +642,13 @@ def events_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
     prefix = (one("type_prefix") or "").strip()
     extra: dict[str, Any] = {"type_prefix": prefix} if prefix else {}
     latest = parse_int(one("latest"), "latest", 0, 0, MAX_EVENTS_LIMIT)
+    truth = flag(query, "truth") is True  # the debug-truth pages ask for secret events too
 
     def go(s: Session) -> dict[str, Any]:
         recent = getattr(s, "recent", None)
         if latest and recent is not None and types is None and after_id == 0:
             found = recent(latest, place=place, actor=actor, type_prefix=prefix or None)
-            events = rt.with_text(s, reversed(found))  # newest first -> oldest first
+            events = rt.with_text(s, public_only(reversed(found), truth))  # oldest first
             return EventPage(world_id=s.info().world_id, events=events).to_dict()
         if latest:
             # The newest `latest` matching events (still oldest first, like any page).
@@ -654,12 +661,17 @@ def events_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
                 world_id = page.world_id
                 window.extend(page.events)
                 after = page.events[-1].id if page.events and page.next_after_id else None
-            return EventPage(world_id=world_id, events=rt.with_text(s, window)).to_dict()
+            shown = rt.with_text(s, public_only(window, truth))
+            return EventPage(world_id=world_id, events=shown).to_dict()
         page = s.events(after_id, limit, types=types, place=place, actor=actor, **extra)
-        events = rt.with_text(s, page.events)
-        return EventPage(
+        events = rt.with_text(s, public_only(page.events, truth))
+        data = EventPage(
             world_id=page.world_id, events=events, next_after_id=page.next_after_id
         ).to_dict()
+        # Secret events are filtered out, so say how far the page really scanned.
+        data["scanned"] = len(page.events)
+        data["scanned_to"] = page.events[-1].id if page.events else after_id
+        return data
 
     return rt.call(go)
 
@@ -694,7 +706,9 @@ def province_endpoint(rt: Runtime, province_id: int) -> dict[str, Any]:
         place = EntityRef(kind="province", id=province_id)
         latest = getattr(s, "recent", None)
         if latest is not None:
-            newest_first = rt.with_text(s, latest(RECENT_EVENTS, place=place))
+            newest_first = rt.with_text(s, public_only(latest(RECENT_EVENTS * 2, place=place)))[
+                :RECENT_EVENTS
+            ]
         else:  # sessions without recent(): page through the place's events
             recent: collections.deque[EventRecord] = collections.deque(maxlen=RECENT_EVENTS)
             after: int | None = 0
@@ -702,7 +716,7 @@ def province_endpoint(rt: Runtime, province_id: int) -> dict[str, Any]:
                 page = s.events(after, MAX_EVENTS_LIMIT, place=place)
                 recent.extend(page.events)
                 after = page.next_after_id if page.events else None
-            newest_first = rt.with_text(s, reversed(recent))
+            newest_first = rt.with_text(s, public_only(reversed(recent)))
         title = getattr(s, "title", None)
         hold = title(province_id) if title is not None else None  # hold title id = province id
         return {
@@ -766,8 +780,10 @@ def politics_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any
         lookup = rt.names(s)
         names = dict(pol.get("names") or {})
         names.update(_political_names({"wars": out["wars"], "armies": out["armies"]}, lookup))
+        by_title = {r["title"]: r["id"] for r in s.state().to_dict()["realms"] if r.get("title")}
         for w in out["wars"]:
             w.setdefault("name", names[f"war:{w['id']}"])
+            w["joined_realms"] = [by_title[t] for t in w.get("joined") or [] if t in by_title]
             names.update(entity_names(lookup, _war_refs(w)))
         for a in out["armies"]:
             names.update(entity_names(lookup, _army_refs(a)))
@@ -792,7 +808,7 @@ def war_endpoint(rt: Runtime, war_id: int) -> dict[str, Any]:
             found = list(reversed(recent(WAR_EVENTS, actor=ref)))
         else:
             found = list(s.events(0, MAX_EVENTS_LIMIT, actor=ref).events)
-        events = rt.with_text(s, found)
+        events = rt.with_text(s, public_only(found))
         armies = [a for a in pol.get("armies") or [] if a.get("war") == war_id]
         names = dict(pol.get("names") or {})
         names.update(_political_names({"wars": [war], "armies": armies}, lookup))
@@ -964,6 +980,132 @@ def overlay_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]
     return rt.call(go)
 
 
+# --------------------------------------------------------------------------------------------
+# Step 3c-3e views: alliances, factions and revolts, intrigue (debug truth), story beats
+# --------------------------------------------------------------------------------------------
+
+#: Field -> entity kind, for the names a politics list needs (a list value names each id).
+_ID_KINDS = {
+    "a": "title", "b": "title", "realm_a": "realm", "realm_b": "realm", "target": "title",
+    "target_realm": "realm", "breaker": "title", "victim_realm": "realm",
+    "leader": "character", "leader_a": "character", "leader_b": "character",
+    "claimant": "character", "incumbent": "character", "schemer": "character",
+    "victim": "character", "subject": "character", "discoverer": "character",
+    "accomplices": "character", "members": "character", "links": "character",
+    "known_by": "character", "claimants": "character", "holder": "character",
+    "province": "province", "title": "title", "house": "house", "realm": "realm",
+}  # fmt: skip
+
+
+def _list_names(
+    lookup: NameFn, items: list[Any], extra: Iterable[tuple[str, Any]] = ()
+) -> dict[str, str]:
+    refs: list[tuple[str, Any]] = list(extra)
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for key, kind in _ID_KINDS.items():
+            value = item.get(key)
+            flat = (
+                [x for v in value for x in (v if isinstance(v, list) else [v])]
+                if isinstance(value, list)
+                else [value]
+            )
+            refs += [(kind, v) for v in flat if type(v) is int]
+    return entity_names(lookup, refs)
+
+
+def _with_realms(s: Session, items: list[dict[str, Any]], keys: tuple[str, ...]) -> None:
+    """Add ``<key>_realm`` for each Crown title id field, so pages can link the realm."""
+    by_title = {r["title"]: r["id"] for r in s.state().to_dict()["realms"] if r.get("title")}
+    for item in items:
+        for key in keys:
+            if item.get(key) in by_title:
+                item[f"{key}_realm"] = by_title[item[key]]
+
+
+def _snapshot_list(rt: Runtime, keys: dict[str, tuple[str, ...]], *, truth: bool) -> dict[str, Any]:
+    """Pass lists out of ``politics()`` by key (missing key -> empty list) with their names."""
+
+    def go(s: Session) -> dict[str, Any]:
+        pol = _politics(s)
+        lookup = rt.names(s)
+        out: dict[str, Any] = {"turn": pol.get("turn")}
+        names: dict[str, str] = dict(pol.get("names") or {})
+        for key, realm_keys in keys.items():
+            items = [x for x in pol.get(key) or [] if isinstance(x, dict)]
+            if realm_keys:
+                _with_realms(s, items, realm_keys)
+            out[key] = items
+            names.update(_list_names(lookup, items))
+        if truth:
+            out["truth"] = True
+        out["names"] = names
+        return out
+
+    return rt.call(go)
+
+
+def alliances_endpoint(rt: Runtime) -> dict[str, Any]:
+    """``/api/alliances``: alliances plus the active wars (for the web's war edges)."""
+    data = _snapshot_list(rt, {"alliances": ()}, truth=False)
+    live = politics_endpoint(rt, {"active": ["1"]})["wars"]
+    keys = ("id", "name", "attacker_realms", "defender_realms", "joined_realms")
+    data["wars"] = [{k: w.get(k) for k in keys} for w in live]
+    return data
+
+
+def factions_endpoint(rt: Runtime) -> dict[str, Any]:
+    return _snapshot_list(rt, {"factions": ("target",), "crises": (), "uprisings": ()}, truth=False)
+
+
+def intrigue_endpoint(rt: Runtime) -> dict[str, Any]:
+    """``/api/intrigue``: schemes and secrets as they really are, marked ``truth`` (debug only).
+
+    A scheme has no knower list of its own; the secret created by its ``scheme.started`` event
+    has, so each scheme gets ``known_by`` and each secret its ``scheme`` id from that event."""
+
+    def go(s: Session) -> dict[str, Any]:
+        pol = _politics(s)
+        lookup = rt.names(s)
+        schemes = [dict(x) for x in pol.get("schemes") or [] if isinstance(x, dict)]
+        secrets = [dict(x) for x in pol.get("secrets") or [] if isinstance(x, dict)]
+        by_scheme: dict[int, list[int]] = {}
+        for sec in secrets:
+            record = s.event(sec["event_id"]) if type(sec.get("event_id")) is int else None
+            scheme_id = record.details.get("scheme") if record is not None else None
+            if type(scheme_id) is int:
+                sec["scheme"] = scheme_id
+                by_scheme[scheme_id] = sec.get("known_by") or []
+        for sc in schemes:
+            sc["known_by"] = by_scheme.get(sc.get("id"), [])
+        names = dict(pol.get("names") or {})
+        names.update(_list_names(lookup, [*schemes, *secrets]))
+        return {"turn": pol.get("turn"), "schemes": schemes, "secrets": secrets, "truth": True,
+                "names": names}  # fmt: skip
+
+    return rt.call(go)
+
+
+def beats_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
+    after_turn = parse_int(query.get("after_turn", [None])[-1], "after_turn", 0, 0, 2**31)
+    limit = parse_int(query.get("limit", [None])[-1], "limit", 200, 1, 1000)
+
+    def go(s: Session) -> dict[str, Any]:
+        fn = getattr(s, "story_beats", None)
+        if fn is None:
+            raise ApiError(
+                HTTPStatus.NOT_IMPLEMENTED, "not_available", "this world has no story_beats()"
+            )
+        data = _as_dict(fn(after_turn=after_turn, limit=limit))
+        lookup = rt.names(s)
+        refs = [(x["kind"], x["id"]) for b in data.get("beats") or [] for x in b["subjects"]]
+        data["names"] = entity_names(lookup, refs)
+        return data
+
+    return rt.call(go)
+
+
 def chronicle_endpoint(rt: Runtime, house_id: int, query: dict[str, list[str]]) -> dict[str, Any]:
     after_id = parse_int(query.get("after_id", [None])[-1], "after_id", 0, 0, 2**53 - 1)
     limit = parse_int(query.get("limit", [None])[-1], "limit", 200, 1, MAX_EVENTS_LIMIT)
@@ -977,14 +1119,19 @@ def _tag_wars(rt: Runtime, s: Session, data: dict[str, Any]) -> dict[str, Any]:
     """Mark each chronicle line that belongs to a war, so the page can fold a war into one entry."""
     lookup = rt.names(s)
     wars: dict[str, str] = {}
+    kept = []
     for line in data.get("lines") or []:
         record = s.event(line["event_id"]) if type(line.get("event_id")) is int else None
+        if record is not None and record.visibility == "secret":
+            continue  # never in a public chronicle
+        kept.append(line)
         war = next((a for a in (record.actors if record else ()) if a.kind == "war"), None)
         if war is not None:
             line["war"] = war.id
             wars[str(war.id)] = lookup("war", war.id) or f"War {war.id}"
         if record is not None:
             line["type"] = record.type
+    data["lines"] = kept
     if wars:
         data["wars"] = wars
     return data
@@ -1234,6 +1381,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(war_endpoint(rt, self._id(parts[2], "war")))
         elif len(parts) == 4 and parts[1] == "realms" and parts[3] == "economy":
             self._json(economy_endpoint(rt, self._id(parts[2], "realm")))
+        elif parts[1:] == ["alliances"]:
+            self._json(alliances_endpoint(rt))
+        elif parts[1:] == ["factions"]:
+            self._json(factions_endpoint(rt))
+        elif parts[1:] == ["intrigue"]:
+            self._json(intrigue_endpoint(rt))
+        elif parts[1:] == ["beats"]:
+            self._json(beats_endpoint(rt, parse_qs(url.query)))
         elif parts[1:] == ["overlay"]:
             self._json(overlay_endpoint(rt, parse_qs(url.query)))
         else:

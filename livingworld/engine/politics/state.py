@@ -123,21 +123,173 @@ class Army:
         )  # fmt: skip
 
 
+@dataclass(slots=True)
+class Alliance:
+    id: int
+    a: int  # Crown title ids
+    b: int
+    kind: str
+    formed_turn: int
+    links: list[list[int]] = field(default_factory=list)  # [[spouse, spouse], ...]
+    ended_turn: int | None = None
+    end_reason: str | None = None
+
+    def to_list(self) -> list[Any]:
+        return [self.id, self.a, self.b, self.kind, self.formed_turn, self.links,
+                self.ended_turn, self.end_reason]  # fmt: skip
+
+    @classmethod
+    def from_list(cls, v: list[Any]) -> Alliance:
+        return cls(v[0], v[1], v[2], v[3], v[4], [list(x) for x in v[5]], v[6], v[7])
+
+
+@dataclass(slots=True)
+class Faction:
+    id: int
+    kind: str  # independence | claimant
+    target: int  # title id pressed
+    leader: int
+    members: list[int]
+    claimant: int | None
+    strength: float
+    formed_turn: int
+    ended_turn: int | None = None
+    outcome: str | None = None
+    war: int | None = None
+    due_turn: int | None = None  # claimant factions: when the matter is decided
+    success: bool = False  # rolled when the faction forms (claimant), recorded in the event
+
+    def to_list(self) -> list[Any]:
+        return [self.id, self.kind, self.target, self.leader, self.members, self.claimant,
+                self.strength, self.formed_turn, self.ended_turn, self.outcome, self.war,
+                self.due_turn, self.success]  # fmt: skip
+
+    @classmethod
+    def from_list(cls, v: list[Any]) -> Faction:
+        return cls(v[0], v[1], v[2], v[3], list(v[4]), v[5], v[6], v[7], v[8], v[9], v[10],
+                   v[11], v[12])  # fmt: skip
+
+
+@dataclass(slots=True)
+class Crisis:
+    id: int
+    title: int
+    incumbent: int
+    claimant: int
+    reason: str
+    began_turn: int
+    faction: int | None = None
+    ended_turn: int | None = None
+    outcome: str | None = None
+
+    def to_list(self) -> list[Any]:
+        return [self.id, self.title, self.incumbent, self.claimant, self.reason,
+                self.began_turn, self.faction, self.ended_turn, self.outcome]  # fmt: skip
+
+    @classmethod
+    def from_list(cls, v: list[Any]) -> Crisis:
+        return cls(*v)
+
+
+@dataclass(slots=True)
+class Uprising:
+    id: int
+    province: int
+    strength: int
+    began_turn: int
+    ends_turn: int
+    success: bool
+    outcome: str | None = None
+
+    def to_list(self) -> list[Any]:
+        return [self.id, self.province, self.strength, self.began_turn, self.ends_turn,
+                self.success, self.outcome]  # fmt: skip
+
+    @classmethod
+    def from_list(cls, v: list[Any]) -> Uprising:
+        return cls(*v)
+
+
+@dataclass(slots=True)
+class Scheme:
+    id: int
+    kind: str  # murder | fabricate_claim | sway | blackmail
+    schemer: int
+    target: int
+    accomplices: list[int]
+    started_turn: int
+    ends_turn: int
+    success: bool  # rolled at the start (illness pattern), recorded in the event
+    discovery_turn: int | None  # rolled; None = never discovered in flight
+    secret: int
+    outcome: str | None = None  # succeeded | failed | discovered
+    discovered_turn: int | None = None
+
+    def to_list(self) -> list[Any]:
+        return [self.id, self.kind, self.schemer, self.target, self.accomplices,
+                self.started_turn, self.ends_turn, self.success, self.discovery_turn,
+                self.secret, self.outcome, self.discovered_turn]  # fmt: skip
+
+    @classmethod
+    def from_list(cls, v: list[Any]) -> Scheme:
+        return cls(v[0], v[1], v[2], v[3], list(v[4]), v[5], v[6], v[7], v[8], v[9], v[10], v[11])
+
+    @property
+    def active(self) -> bool:
+        return self.outcome is None
+
+
+@dataclass(slots=True)
+class Secret:
+    id: int
+    kind: str  # scheme | murder | blackmail
+    event_id: int
+    subject: int
+    known_by: list[int]
+    created_turn: int
+    exposed_turn: int | None = None
+
+    def to_list(self) -> list[Any]:
+        return [self.id, self.kind, self.event_id, self.subject, self.known_by,
+                self.created_turn, self.exposed_turn]  # fmt: skip
+
+    @classmethod
+    def from_list(cls, v: list[Any]) -> Secret:
+        return cls(v[0], v[1], v[2], v[3], list(v[4]), v[5], v[6])
+
+
 @dataclass
 class PoliticsState:
     loans: list[Loan] = field(default_factory=list)
     wars: list[War] = field(default_factory=list)
     armies: list[Army] = field(default_factory=list)
+    alliances: list[Alliance] = field(default_factory=list)
+    factions: list[Faction] = field(default_factory=list)
+    crises: list[Crisis] = field(default_factory=list)
+    uprisings: list[Uprising] = field(default_factory=list)
+    schemes: list[Scheme] = field(default_factory=list)
+    secrets: list[Secret] = field(default_factory=list)
     # indexes (rebuilt on load; never hashed)
     active_wars: list[int] = field(default_factory=list)  # ascending
     active_armies: list[int] = field(default_factory=list)  # ascending
     open_loans: list[int] = field(default_factory=list)  # ascending
+    active_alliances: list[int] = field(default_factory=list)
+    active_factions: list[int] = field(default_factory=list)
+    active_crises: list[int] = field(default_factory=list)
+    active_uprisings: list[int] = field(default_factory=list)
+    active_schemes: list[int] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "loans": [x.to_list() for x in self.loans],
             "wars": [x.to_list() for x in self.wars],
             "armies": [x.to_list() for x in self.armies],
+            "alliances": [x.to_list() for x in self.alliances],
+            "factions": [x.to_list() for x in self.factions],
+            "crises": [x.to_list() for x in self.crises],
+            "uprisings": [x.to_list() for x in self.uprisings],
+            "schemes": [x.to_list() for x in self.schemes],
+            "secrets": [x.to_list() for x in self.secrets],
         }
 
     @classmethod
@@ -146,6 +298,12 @@ class PoliticsState:
             loans=[Loan.from_list(v) for v in data.get("loans", [])],
             wars=[War.from_list(v) for v in data.get("wars", [])],
             armies=[Army.from_list(v) for v in data.get("armies", [])],
+            alliances=[Alliance.from_list(v) for v in data.get("alliances", [])],
+            factions=[Faction.from_list(v) for v in data.get("factions", [])],
+            crises=[Crisis.from_list(v) for v in data.get("crises", [])],
+            uprisings=[Uprising.from_list(v) for v in data.get("uprisings", [])],
+            schemes=[Scheme.from_list(v) for v in data.get("schemes", [])],
+            secrets=[Secret.from_list(v) for v in data.get("secrets", [])],
         )
         ps.rebuild_indexes()
         return ps
@@ -154,6 +312,22 @@ class PoliticsState:
         self.active_wars = [w.id for w in self.wars if w.ended_turn is None]
         self.active_armies = [a.id for a in self.armies if a.ended_turn is None]
         self.open_loans = [ln.id for ln in self.loans if ln.closed_turn is None]
+        self.active_alliances = [x.id for x in self.alliances if x.ended_turn is None]
+        self.active_factions = [x.id for x in self.factions if x.ended_turn is None]
+        self.active_crises = [x.id for x in self.crises if x.ended_turn is None]
+        self.active_uprisings = [x.id for x in self.uprisings if x.outcome is None]
+        self.active_schemes = [x.id for x in self.schemes if x.outcome is None]
+
+    def allies_of(self, title: int) -> list[int]:
+        """Crown titles allied to ``title`` by an active alliance, ascending."""
+        out = []
+        for i in self.active_alliances:
+            a = self.alliances[i]
+            if a.a == title:
+                out.append(a.b)
+            elif a.b == title:
+                out.append(a.a)
+        return sorted(out)
 
     def wars_of(self, title: int) -> list[War]:
         return [self.wars[i] for i in self.active_wars if self.wars[i].side_of(title) is not None]

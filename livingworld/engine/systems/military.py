@@ -51,69 +51,90 @@ def _disband(ctx: TurnContext, a: Army, reason: str, cause: list[int] | None = N
 def raise_armies(ctx: TurnContext) -> None:
     world = ctx.world
     ps, pol = world.people, world.politics
-    cfg = rules.tuning()["war"]
     for wid in list(pol.active_wars):
         w = pol.wars[wid]
         declared = next(iter(ctx.events_this_turn("war.declared")), None)
-        for side, titles in enumerate((w.attackers, w.defenders)):
-            mine = [pol.armies[a] for a in pol.active_armies if pol.armies[a].war == wid
-                    and rules.side_of_army(w, pol.armies[a]) == side]  # fmt: skip
-            if mine:
-                continue
-            ended = [
-                a.ended_turn for a in pol.armies
-                if a.war == wid and a.ended_turn is not None and rules.side_of_army(w, a) == side
-            ]  # fmt: skip
-            if len(ended) >= cfg["max_armies_per_side"] + 1:
-                continue
-            if ended and ctx.turn - max(ended) < cfg["reraise_cooldown"]:
-                continue
-            lead = None
-            for t in titles:
-                lead = ps.titles[t].holder
-                if lead is not None:
-                    break
-            if lead is None:
-                continue
-            k = ctx.knowledge(lead)
-            frac = mind.choose_levy_fraction(k, lead)
-            realms = {ps.titles[t].realm for t in titles}
-            sources = []
-            for p in world.provinces:
-                if p.owner in realms and p.occupier is None:
-                    n = int(p.manpower * frac)
-                    if n > 0:
-                        sources.append([p.id, n])
-            total = sum(n for _, n in sources)
-            if total < cfg["min_army"]:
-                continue
-            busy = {pol.armies[a].commander for a in pol.active_armies}
-            cmd = mind.choose_commander(k, titles[0], list(k.capable_commanders(titles[0])), busy)
-            cap = world.realms[ps.titles[titles[0]].realm or 0].capital
-            muster = cap if world.provinces[cap].occupier is None else sources[0][0]
-            aid = len(pol.armies)
-            a_actors: list[ActorRef] = [
-                ActorRef(kind="army", id=aid, role="army"),
-                ActorRef(kind="war", id=wid, role="war"),
-            ]
-            if ps.titles[titles[0]].realm is not None:
-                a_actors.append(ActorRef(kind="realm", id=ps.titles[titles[0]].realm, role="realm"))
-            if cmd is not None:
-                a_actors.extend(ops.char_actors(ps, cmd, "commander", "commander_house"))
-            if lead != cmd:
-                a_actors.append(ActorRef(kind="character", id=lead, role="owner"))
-            ctx.emit(
-                "army.raised",
-                actors=a_actors,
-                place=EntityRef(kind="province", id=muster),
-                details={
-                    "army": aid, "war": wid, "party": titles[0], "owner": lead,
-                    "commander": cmd, "strength": total, "sources": sources, "muster": muster,
-                },
-                caused_by=[declared.id] if declared is not None and ctx.turn == w.started_turn
-                else [],
-                summary_params={"strength": total},
-            )  # fmt: skip
+        for side, side_titles in enumerate((w.attackers, w.defenders)):
+            polities: list[list[int]] = []
+            for t0 in side_titles:
+                h = ps.titles[t0].holder
+                grp = (
+                    [t0]
+                    if h is None
+                    else [c for c in rules.crowns_of(world, h) if c in side_titles]
+                )
+                if (
+                    grp
+                    and grp[0] not in [p[0] for p in polities]
+                    and not any(t0 in p for p in polities)
+                ):
+                    polities.append(grp)
+            for titles in polities:
+                _raise_polity(ctx, w, wid, side, titles, declared)
+
+
+def _raise_polity(ctx, w, wid: int, side: int, titles: list[int], declared) -> None:  # type: ignore[no-untyped-def]
+    world = ctx.world
+    ps, pol = world.people, world.politics
+    cfg = rules.tuning()["war"]
+    mine = [pol.armies[a] for a in pol.active_armies if pol.armies[a].war == wid
+            and pol.armies[a].party in titles]  # fmt: skip
+    if mine:
+        return
+    ended = [
+        a.ended_turn for a in pol.armies
+        if a.war == wid and a.ended_turn is not None and a.party in titles
+    ]  # fmt: skip
+    if len(ended) >= cfg["max_armies_per_side"] + 1:
+        return
+    if ended and ctx.turn - max(ended) < cfg["reraise_cooldown"]:
+        return
+    lead = None
+    for t in titles:
+        lead = ps.titles[t].holder
+        if lead is not None:
+            break
+    if lead is None:
+        return
+    k = ctx.knowledge(lead)
+    frac = mind.choose_levy_fraction(k, lead)
+    realms = {ps.titles[t].realm for t in titles}
+    sources = []
+    for p in world.provinces:
+        if p.owner in realms and p.occupier is None:
+            n = int(p.manpower * frac)
+            if n > 0:
+                sources.append([p.id, n])
+    total = sum(n for _, n in sources)
+    if total < cfg["min_army"]:
+        return
+    busy = {pol.armies[a].commander for a in pol.active_armies}
+    cmd = mind.choose_commander(k, titles[0], list(k.capable_commanders(titles[0])), busy)
+    cap = world.realms[ps.titles[titles[0]].realm or 0].capital
+    muster = cap if world.provinces[cap].occupier is None else sources[0][0]
+    aid = len(pol.armies)
+    a_actors: list[ActorRef] = [
+        ActorRef(kind="army", id=aid, role="army"),
+        ActorRef(kind="war", id=wid, role="war"),
+    ]
+    if ps.titles[titles[0]].realm is not None:
+        a_actors.append(ActorRef(kind="realm", id=ps.titles[titles[0]].realm, role="realm"))
+    if cmd is not None:
+        a_actors.extend(ops.char_actors(ps, cmd, "commander", "commander_house"))
+    if lead != cmd:
+        a_actors.append(ActorRef(kind="character", id=lead, role="owner"))
+    ctx.emit(
+        "army.raised",
+        actors=a_actors,
+        place=EntityRef(kind="province", id=muster),
+        details={
+            "army": aid, "war": wid, "party": titles[0], "owner": lead,
+            "commander": cmd, "strength": total, "sources": sources, "muster": muster,
+        },
+        caused_by=[declared.id] if declared is not None and ctx.turn == w.started_turn
+        else [],
+        summary_params={"strength": total},
+    )  # fmt: skip
 
 
 def unpaid(ctx: TurnContext) -> None:

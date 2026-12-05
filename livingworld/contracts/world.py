@@ -609,11 +609,13 @@ class RealmView:
     army_strength: int = 0  # soldiers under arms (Step 3b)
     at_war: list[int] = field(default_factory=list)  # ids of active wars (Step 3b)
     war_weariness: float = 0.0  # 0..1 (Step 3b)
+    allies: list[int] = field(default_factory=list)  # realm ids of allied realms (Step 3c)
 
     def __post_init__(self) -> None:
         for name in ("treasury", "income", "debt", "manpower", "army_strength"):
             check_int(getattr(self, name), f"realm[{self.id}].{name}")
         _set(self, "at_war", [check_int(x, "realm.at_war[]") for x in self.at_war])
+        _set(self, "allies", [check_int(x, "realm.allies[]") for x in self.allies])
         _set(self, "war_weariness", float(check_number(self.war_weariness, "realm.war_weariness")))
         check_int(self.id, "realm.id")
         check_str(self.name, f"realm[{self.id}].name")
@@ -645,6 +647,7 @@ class RealmView:
             "army_strength": self.army_strength,
             "at_war": list(self.at_war),
             "war_weariness": self.war_weariness,
+            "allies": list(self.allies),
         }
 
     @classmethod
@@ -677,6 +680,10 @@ class RealmView:
             war_weariness=check_number(
                 get_field(d, "war_weariness", path, 0.0), f"{path}.war_weariness"
             ),
+            allies=[
+                check_int(x, f"{path}.allies[]")
+                for x in check_list(get_field(d, "allies", path, []), f"{path}.allies")
+            ],
         )
 
 

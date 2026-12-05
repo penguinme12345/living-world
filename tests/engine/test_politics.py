@@ -227,7 +227,7 @@ def test_story_beats_are_a_pure_function_of_the_log() -> None:
 def test_political_stats_read_the_log() -> None:
     _, ev = _run()
     st = political_stats(ev, YEARS)
-    assert st["wars"] == sum(1 for e in ev if e.type == "war.declared") - st["wars_by_kind"].get(
-        "revolt", 0
-    )
+    by_kind = st["wars_by_kind"]
+    internal = sum(by_kind.get(k, 0) for k in ("revolt", "uprising", "independence"))
+    assert st["wars"] == sum(1 for e in ev if e.type == "war.declared") - internal
     assert st["ratio_p95"] is None or st["ratio_p95"] >= st["ratio_p05"]

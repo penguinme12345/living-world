@@ -29,6 +29,18 @@ STEP2_ACTIVE = {
     "characters_alive",
 }
 STEP3_ACTIVE = {
+    "alliances_formed_per_century",
+    "political_marriages_per_century",
+    "call_refusal_share",
+    "uprisings_per_50y",
+    "revolt_success_share",
+    "plot_discovery_share",
+    "murders_per_century",
+    "secrets_learned_per_century",
+    "revolts_per_50y",
+    "successful_plots_per_50y",
+    "succession_crises_per_50y",
+    "betrayals_per_century",
     "realm_max_map_share_years",
     "border_changes_last_century",
     "treasury_income_ratio_p05",
@@ -47,6 +59,9 @@ STEP1_ACTIVE = {
 }
 #: Informational metrics: measured, but with no band.
 NO_BAND = {
+    "political_marriages_per_century",
+    "uprisings_per_50y",
+    "secrets_learned_per_century",
     "bankruptcies_per_century",
     "events_per_year",
     "houses_alive",

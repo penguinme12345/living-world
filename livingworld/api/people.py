@@ -34,6 +34,7 @@ CHRONICLE_EXCLUDED = (
     "treasury.inherited",
     "army.marched",
     "army.arrived",
+    "secret.learned",
 )
 REASON_TEXT = {
     "passed_over": "was passed over in favour of them",
@@ -67,6 +68,19 @@ def entity_name(world: World, kind: str, id_: int) -> str | None:
         from livingworld.api.politics import loan_name
 
         return loan_name(world, id_)
+    pol = world.politics
+    if kind == "alliance" and 0 <= id_ < len(pol.alliances):
+        return f"Alliance {id_}"
+    if kind == "faction" and 0 <= id_ < len(pol.factions):
+        return f"Faction {id_}"
+    if kind == "crisis" and 0 <= id_ < len(pol.crises):
+        return f"Succession crisis {id_}"
+    if kind == "uprising" and 0 <= id_ < len(pol.uprisings):
+        return f"Uprising {id_}"
+    if kind == "scheme" and 0 <= id_ < len(pol.schemes):
+        return f"Scheme {id_}"
+    if kind == "secret" and 0 <= id_ < len(pol.secrets):
+        return f"Secret {id_}"
     if kind == "species":
         sp = species_table().get(str(id_))
         return None if sp is None else sp.name

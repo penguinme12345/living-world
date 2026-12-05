@@ -185,7 +185,7 @@
         "params": {}
       },
       "system": "intrigue",
-      "text": "Scheme started at Orrin.",
+      "text": "? began a secret scheme against ?.",
       "turn": 14,
       "type": "scheme.started",
       "visibility": "secret"

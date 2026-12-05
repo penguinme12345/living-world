@@ -191,10 +191,95 @@ Changed existing types (same shapes, new values):
 | `reason` (army.commander_named) | `replacement` |
 | `reason` (siege.lifted) | `no_longer_hostile` |
 
+## Step 3c (alliances and marriage), 3d (instability), 3e (intrigue) catalogue
+
+Additive again: EventRecord stays **schema_version 1**. New entity kinds (valid in `actors`, with
+names in every view's `names` as `"alliance:3"`, `"faction:2"`, `"crisis:1"`, `"uprising:4"`,
+`"scheme:5"`, `"secret:6"`): `alliance`, `faction`, `crisis`, `uprising`, `scheme`, `secret`.
+
+**Alliances** are keyed to Crown titles (`a`, `b`) and need a dynastic marriage: a spouse is a
+ruler or a ruler's child. They end on the death of every linking spouse (`death`), when the two
+sides are put on opposite sides of a war (`war_between`), or by betrayal (`alliance.broken`, a
+declaration against an ally). An ally is *called* into a war, answers once (`war.joined` or
+`war.call_refused`), and then fights as a party: its Crown is appended to the war side and it
+raises its own armies. At most 4 parties a side.
+
+**Instability.** A *faction* presses a Crown or March title: `independence` (a vassal's march
+faction that can end in a war of kind `independence`, a conceded gift, or a crushed faction) or
+`claimant` (resolved without war by a roll recorded in `faction.formed`: `success`, `due_turn`).
+A *crisis* is the claimant matter around a succession; an *uprising* is a peasant rising in one
+province with its outcome (`success`, `ends_turn`) recorded when it begins. A successful
+independence victory creates a new realm in the same turn: `realm.founded` (reason
+`independence`), `title.created`, `title.passed` (`independence`), `title.liege_changed` per
+march, all caused by the faction and the war.
+
+**Intrigue.** `scheme.started` is **secret** (`visibility: secret`) and records everything the
+roll decided: `success`, `ends_turn`, `discovery_turn`, `known_by`. Chronicle, house pages and
+feeds hide secret events; a secret becomes public knowledge only through `scheme.discovered`
+(public). A murder is an ordinary `character.died` with `cause: murder` and an `apparent_cause`
+detail (`illness`, `mishap`, `old_age`) which is what the summary shows until the scheme is
+discovered. `secret.learned` (secret) lists who learned what; minds read secrets only through
+Knowledge. The truth view (`PoliticsSnapshot.schemes`, `.secrets`) is for debug viewers.
+
+| Type | Systems | Actors (kind: role) | Place | details | summary params | Key variants |
+|---|---|---|---|---|---|---|
+| `marriage.arranged` | diplomacy | character: `groom`, `bride`; house: `groom_house`, `bride_house`; title: `realm_a`, `realm_b` | null | `groom, bride, dowry, purpose, ruler_a, ruler_b` | `purpose`, `dowry` | `marriage.arranged.<purpose>` (`alliance`; templates also carry `heir`, `peace`) |
+| `alliance.formed` | diplomacy | alliance: `alliance`; title: `a`, `b`; realm: `a_realm`, `b_realm`; character: `a_leader`, `b_leader`, `spouse_a`, `spouse_b`; house: `a_house`, `b_house` | null | `alliance, a, b, kind, links, marriage` (+ `renewal: true` when a later marriage adds one link to an existing alliance; `links` then holds that one link) | `kind` | none |
+| `alliance.ended` | diplomacy | alliance: `alliance`; title: `a`, `b`; realm: `a_realm`, `b_realm`; character: `a_leader`, `b_leader`; house: `a_house`, `b_house` | null | `alliance, reason` | `reason` | `alliance.ended.<reason>` (`death`, `war_between`; templates also `conflict`, `expired`) |
+| `alliance.broken` | diplomacy, war | alliance: `alliance`; title: `breaker`, `victim`; character: `breaker_leader`, `victim_leader`; house: `breaker_house`, `victim_house` | null | `alliance, reason, breaker` | `reason` | none (the war declaration follows, caused by it) |
+| `war.call` | diplomacy | war: `war`; alliance: `alliance`; title: `caller`, `ally`; realm: `caller_realm`, `ally_realm`; character: `caller_leader`, `ally_leader`; house: `caller_house`, `ally_house` | null | `war, caller, ally, side` | none | none |
+| `war.joined` | diplomacy | war: `war`; alliance: `alliance`; title: `caller`, `ally`; realm: `caller_realm`, `ally_realm`; character: `caller_leader`, `ally_leader`; house: `caller_house`, `ally_house` | null | `war, caller, ally, side, titles` | none | none |
+| `war.call_refused` | diplomacy | war: `war`; alliance: `alliance`; title: `caller`, `ally`; realm: `caller_realm`, `ally_realm`; character: `caller_leader`, `ally_leader`; house: `caller_house`, `ally_house` | null | `war, caller, ally, side, reason` | `reason` | none |
+| `faction.formed` | instability | faction: `faction`; title: `target`; realm: `realm`; character: `leader`, `incumbent`; house: `leader_house` | null | `faction, kind, target, leader, claimant, strength, success, due_turn` | `kind` | none |
+| `faction.joined` | instability | faction: `faction`; title: `target`; realm: `realm`; character: `leader`, `liege`, `member`; house: `leader_house`, `liege_house`, `member_house` | null | `faction, member, strength` | `strength` | none |
+| `faction.ultimatum` | instability | faction: `faction`; title: `target`; realm: `realm`; character: `leader`, `liege`; house: `leader_house`, `liege_house` | null | `faction, demand, strength` | `strength` | none |
+| `faction.conceded` | instability | faction: `faction`; title: `target`; realm: `realm`; character: `leader`, `liege`; house: `leader_house`, `liege_house` | null | `faction, concession` | none | none |
+| `faction.dissolved` | instability | faction: `faction`; title: `target`; realm: `realm`; character: `leader`, `liege`; house: `leader_house`, `liege_house` | null | `faction, reason, war` | `reason` | none |
+| `crisis.began` | instability | crisis: `crisis`; title: `title`; character: `incumbent`, `claimant`; house: `incumbent_house`, `claimant_house` | null | `crisis, title, incumbent, claimant, reason, faction` | `reason` | none |
+| `crisis.settled` | instability | crisis: `crisis`; title: `title`; character: `claimant`; house: `claimant_house` | null | `crisis, outcome` | `outcome` | none |
+| `uprising.began` | instability | uprising: `uprising`; realm: `realm`; character: `holder`; house: `holder_house` | the province | `uprising, province, strength, success, ends_turn` | `strength` | none |
+| `uprising.crushed` | instability | uprising: `uprising`; realm: `realm`; character: `holder`; house: `holder_house` | the province | `uprising, province` | none | none |
+| `uprising.succeeded` | instability | uprising: `uprising`; realm: `realm`; character: `holder`; house: `holder_house` | the province | `uprising, province` | none | none |
+| `scheme.started` | intrigue (secret) | scheme: `scheme`; character: `schemer`, `target`; house: `schemer_house`, `target_house` | null | `scheme, kind, schemer, target, accomplices, success, ends_turn, discovery_turn, known_by` | `kind` | none |
+| `scheme.succeeded` | intrigue (secret) | scheme: `scheme`; character: `schemer`, `target`; house: `schemer_house`, `target_house` | null | `scheme, kind` | `kind` | none |
+| `scheme.failed` | intrigue (secret) | scheme: `scheme`; character: `schemer`, `target`; house: `schemer_house`, `target_house` | null | `scheme, kind, reason` | `reason` | none |
+| `scheme.discovered` | intrigue | scheme: `scheme`; character: `schemer`, `target`, `discoverer`; house: `schemer_house`, `target_house`, `discoverer_house` | null | `scheme, kind, discoverer, how` | `kind` | none |
+| `secret.learned` | intrigue (secret) | character: `learner`; house: `learner_house` | null | `secret, character, how, source` | `how` | none |
+| `blackmail.exacted` | intrigue (secret) | scheme: `scheme`; character: `blackmailer`, `victim`; house: `blackmailer_house`, `victim_house` | null | `scheme, blackmailer, victim, demand, paid` | `paid` | none |
+
+Changed existing types (same shapes, new values):
+
+- `title.passed` `reason` += `usurpation` (a claimant faction or crisis wins), `independence` (a
+  freed march becomes its own Crown), `forfeit`. Extra details: `uprising` when a rising caused it.
+- `character.died` `cause` += `murder`; new detail `apparent_cause` (`illness`, `mishap`,
+  `old_age`) on every death; `apparent_cause == cause` unless a murder was disguised.
+- `war.declared` `kind` += `independence`; a declaration against an ally is preceded by
+  `alliance.broken` (its `caused_by`).
+- `treasury.transferred` `reason` += `dowry`, `gift`, `blackmail`.
+- `claim.gained` `reason` += `fabricated` (a fabricate_claim scheme succeeded).
+- `realm.founded` `reason` += `independence`; it also belongs to the `instability` system.
+- `opinion.formed` `reason` += `exposed`, `passed_over`.
+
+### Values (Step 3c-3e)
+
+| Placeholder | Values |
+|---|---|
+| `kind` (alliance) | `marriage` |
+| `purpose` (marriage.arranged) | `alliance` (3c); `heir`, `peace` reserved |
+| `reason` (alliance.ended) | `death`, `war_between` |
+| `reason` (war.call_refused) | `busy`, `conflict`, `crowded`, `unwilling` |
+| `kind` (faction) | `independence`, `claimant` |
+| `reason` (faction.dissolved) | `conceded`, `crushed`, `independence`, `leader_died`, `stale`, `usurped` |
+| `reason` (crisis.began) | `passed_over`, `minor_heir` (`partition` reserved) |
+| `outcome` (crisis.settled) | `usurped`, `endured`, `conceded`, `claimant_died` |
+| `kind` (scheme) | `murder`, `fabricate_claim`, `sway`, `blackmail` |
+| `reason` (scheme.failed) | `foiled`, `schemer_died`, `target_dead` |
+| `how` (secret.learned) | `discovery`, `rumour` (open) |
+
 ## Chronicle selection
 
 `chronicle(house)` = events with the house as an actor, oldest first, excluding
-`opinion.formed`, `title.liege_changed`, `character.fell_ill`, `character.recovered`, `treasury.inherited`, `army.marched`, `army.arrived` (they stay
+`opinion.formed`, `title.liege_changed`, `character.fell_ill`, `character.recovered`, `treasury.inherited`, `army.marched`, `army.arrived`, `secret.learned` (they stay
 in the log) and every bookkeeping type. `spouse_house` is only an actor of `character.died` (the spouse's own house hears of the death); no other type lists it for in-laws, except `character.married`. (`calendar.*`,
 `crowd.year_tallied`). Each line is `render_summary` of the event, with its id.
 

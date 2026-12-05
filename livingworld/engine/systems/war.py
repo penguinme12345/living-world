@@ -100,6 +100,36 @@ def declarations(ctx: TurnContext) -> None:
         if not goal:
             continue
         kind = {"claim": "claim", "debt": "debt", "none": "opportunism"}[intent.pretext]
+        broken = None
+        if intent.target in pol.allies_of(t.id):
+            for aid in pol.active_alliances:
+                al = pol.alliances[aid]
+                if {al.a, al.b} == {t.id, intent.target}:
+                    broken = ctx.emit(
+                        "alliance.broken",
+                        actors=[
+                            ActorRef(kind="alliance", id=aid, role="alliance"),
+                            ActorRef(kind="title", id=t.id, role="breaker"),
+                            ActorRef(kind="title", id=intent.target, role="victim"),
+                            *ops.char_actors(ps, t.holder, "breaker_leader", "breaker_house"),
+                            *ops.char_actors(ps, target_holder, "victim_leader", "victim_house"),
+                        ],
+                        details={"alliance": aid, "reason": "betrayal", "breaker": t.id},
+                        summary_params={"reason": "betrayal"},
+                    )
+                    ctx.emit(
+                        "opinion.formed",
+                        actors=[
+                            *ops.char_actors(ps, target_holder, "character", "house"),
+                            ActorRef(kind="character", id=t.holder, role="target"),
+                        ],
+                        details={"character": target_holder, "target": t.holder, "value": -40,
+                                 "reason": "betrayed", "half_life": 15.0},
+                        caused_by=[broken],
+                        summary_params={"reason": "betrayed", "value": -40},
+                        summary_key="opinion.formed.betrayed",
+                    )  # fmt: skip
+                    break
         wid = len(pol.wars)
         name = war_name(world, goal)
         ev = ctx.emit(
@@ -111,6 +141,7 @@ def declarations(ctx: TurnContext) -> None:
                 "attackers": polity, "defenders": defenders, "goal": goal,
                 "why": list(intent.why), "score": intent.score,
             },
+            caused_by=[] if broken is None else [broken],
             summary_params={"kind": kind, "pretext": intent.pretext, "name": name},
         )  # fmt: skip
         if kind == "opportunism":
@@ -130,7 +161,9 @@ def declarations(ctx: TurnContext) -> None:
             )  # fmt: skip
 
 
-def _conquer(ctx: TurnContext, w: War, pid: int, winner: int, cause: int) -> None:
+def _conquer(
+    ctx: TurnContext, w: War, pid: int, winner: int, cause: int, crown: int | None = None
+) -> None:
     world = ctx.world
     ps = world.people
     t = ps.titles[pid]
@@ -141,7 +174,7 @@ def _conquer(ctx: TurnContext, w: War, pid: int, winner: int, cause: int) -> Non
     ev = ops.emit_title_passed(
         ctx, pid, winner, "conquest", [cause], extra={"province": pid, "war": w.id}
     )
-    target = w.attackers[0]
+    target = w.attackers[0] if crown is None else crown
     if t.liege != target:
         ops.emit_liege_changed(
             ctx, pid, target, [ev],
@@ -185,6 +218,9 @@ def resolve_peace(ctx: TurnContext, w: War, forced: bool) -> None:
     occupied_by_atk = [
         p.id for p in world.provinces if p.owner in def_realms and p.occupier in atk_realms
     ]
+    occupied_by_def = [
+        p.id for p in world.provinces if p.owner in atk_realms and p.occupier in def_realms
+    ]
     if forced:
         outcome = "exhaustion"
     elif w.score >= 20 and occupied_by_atk:
@@ -193,28 +229,41 @@ def resolve_peace(ctx: TurnContext, w: War, forced: bool) -> None:
         outcome = "defender_victory"
     else:
         outcome = "white_peace"
+    if outcome == "defender_victory":
+        win_titles, lose_titles, taken, loser_realms = (
+            w.defenders, w.attackers, occupied_by_def, atk_realms,
+        )  # fmt: skip
+    else:
+        win_titles, lose_titles, taken, loser_realms = (
+            w.attackers, w.defenders, occupied_by_atk, def_realms,
+        )  # fmt: skip
+    crushed_revolt = w.kind == "independence" and outcome == "defender_victory"
+    if crushed_revolt:
+        taken = [p.id for p in world.provinces if p.owner in atk_realms]
     ceded: list[int] = []
-    if outcome == "attacker_victory":
-        total = sum(1 for p in world.provinces if p.owner in def_realms)
+    if crushed_revolt:
+        ceded = sorted(taken)
+    elif outcome in ("attacker_victory", "defender_victory"):
+        total = sum(1 for p in world.provinces if p.owner in loser_realms)
         cap = max(1, int(cfg["peace_cap_share"] * total))
         order = sorted(
-            occupied_by_atk,
+            taken,
             key=lambda h: (h not in w.goal, -world.provinces[h].development, h),
         )
         ceded = order[:cap]
-    winner = _leader(world, w.attackers)
-    loser = _leader(world, w.defenders)
+    winner = _leader(world, win_titles)
+    loser = _leader(world, lose_titles)
     tribute = 0
     payer = payee = None
-    if outcome == "attacker_victory" and winner is not None and loser is not None:
+    if (
+        outcome in ("attacker_victory", "defender_victory")
+        and winner is not None
+        and loser is not None
+    ):
         payer, payee = loser, winner
-    elif outcome == "defender_victory" and winner is not None and loser is not None:
-        payer, payee = winner, loser
     if payer is not None and payer != payee:
         c = ps.characters[payer]
         tribute = min(max(0, c.gold), max(100, c.income))
-        if outcome == "defender_victory":
-            tribute //= 2
     years = (ctx.turn - w.started_turn) // 12
     captors = {
         pol.armies[a.id].commander for a in pol.armies if a.war == w.id and a.commander is not None
@@ -244,8 +293,8 @@ def resolve_peace(ctx: TurnContext, w: War, forced: bool) -> None:
         )
     if winner is not None:
         for pid in ceded:
-            _conquer(ctx, w, pid, winner, ended)
-        for d in w.defenders:
+            _conquer(ctx, w, pid, winner, ended, crown=win_titles[0])
+        for d in lose_titles:
             realm = ps.titles[d].realm
             holder = ps.titles[d].holder
             if holder is None or holder == winner:
@@ -264,6 +313,10 @@ def resolve_peace(ctx: TurnContext, w: War, forced: bool) -> None:
                         caused_by=[ev],
                         summary_params={"reason": "conquered"},
                     )
+    if crushed_revolt and winner is not None:
+        for t in ps.titles:
+            if t.tier == 1 and t.liege in w.attackers:
+                ops.emit_liege_changed(ctx, t.id, win_titles[0], [ended])
     for p in world.provinces:
         if p.occupier in atk_realms | def_realms and p.owner in atk_realms | def_realms:
             ctx.emit(

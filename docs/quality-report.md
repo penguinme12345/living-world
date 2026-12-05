@@ -295,6 +295,70 @@ inside).
 - Unit: `share`; aggregation: `max_over_seeds`; introduced in step 3; gate metric: no
 - Proposed band: no lower bound, max 0.4
 - Why: Step 3 decision (informational target 0.40): complements the per-type share, which cannot see a domain split across many types.
+### `alliances_formed_per_century`
+
+**Alliances formed per century.** Catches a world with no diplomacy, or one frozen into a web of pacts.
+
+- How computed: `alliance.formed` events times 100 / years simulated.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 3c; gate metric: no
+- Proposed band: min 3.0, max 60.0
+- Why: Step 3 (Milestone B).
+### `political_marriages_per_century`
+
+**Marriages that change politics per century.** Informational: arranged marriages plus marriages that formed an alliance.
+
+- How computed: (`marriage.arranged` + `alliance.formed`) times 100 / years simulated.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 3c; gate metric: no
+- Proposed band: none (informational)
+- Why: Step 3 (Milestone B).
+### `call_refusal_share`
+
+**Share of calls to arms refused.** Allies are neither automatic nor useless.
+
+- How computed: `war.call_refused` over `war.call`.
+- Unit: `share`; aggregation: `mean_over_seeds`; introduced in step 3c; gate metric: no
+- Proposed band: min 0.05, max 0.5
+- Why: Step 3 (Milestone B).
+### `uprisings_per_50y`
+
+**Uprisings per 50 years.** Informational: how often the crowd rises.
+
+- How computed: `uprising.began` times 50 / years simulated.
+- Unit: `count_per_50y`; aggregation: `mean_over_seeds`; introduced in step 3d; gate metric: no
+- Proposed band: none (informational)
+- Why: Step 3 (Milestone B).
+### `revolt_success_share`
+
+**Share of revolts that succeed.** Revolts are neither hopeless nor unstoppable.
+
+- How computed: Resolved revolts (independence wars ended, uprisings resolved): those not ending in a defender victory or `uprising.crushed`, over all resolved.
+- Unit: `share`; aggregation: `mean_over_seeds`; introduced in step 3d; gate metric: no
+- Proposed band: min 0.2, max 0.8
+- Why: Step 3 (Milestone B).
+### `plot_discovery_share`
+
+**Share of plots discovered.** Plots are neither always caught nor never.
+
+- How computed: `scheme.discovered` over all closed schemes (discovered, succeeded, failed).
+- Unit: `share`; aggregation: `mean_over_seeds`; introduced in step 3e; gate metric: no
+- Proposed band: min 0.2, max 0.7
+- Why: Step 3 (Milestone B).
+### `murders_per_century`
+
+**Murders per century.** Murder is a story, not a plague.
+
+- How computed: `character.died` with cause murder, times 100 / years simulated.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 3e; gate metric: no
+- Proposed band: min 0.5, max 15.0
+- Why: Step 3 (Milestone B).
+### `secrets_learned_per_century`
+
+**Secrets learned per century.** Informational: `secret.learned` events (discovery, rumour).
+
+- How computed: `secret.learned` events times 100 / years simulated.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 3e; gate metric: no
+- Proposed band: none (informational)
+- Why: Step 3 (Milestone B).
 ### `revolts_per_50y`
 
 **Revolts per 50 years.** Catches instability systems that never fire.

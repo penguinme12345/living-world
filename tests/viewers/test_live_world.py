@@ -54,7 +54,7 @@ class Client:
         out: list[dict[str, Any]] = []
         after = 0
         while True:
-            page = self.get(f"/api/events?after_id={after}&limit={limit}")
+            page = self.get(f"/api/events?after_id={after}&limit={limit}&truth=1")
             if not page["events"]:
                 return out
             out.extend(page["events"])

@@ -41,10 +41,13 @@ turn index `t = world.turn`, whose events carry `turn=t` and `date=GameDate.from
 | 5 | `economy` | `treasury.settled`, `realm.year_tallied`, `building.completed`, `loan.*`, `treasury.bankrupted` | quarterly accounts (months 3, 6, 9, 12), yearly tally, monthly building and credit decisions |
 | 6 | `war` | `war.declared`, `war.ended`, `treasury.transferred`, `title.passed` (conquest), `title.liege_changed`, `claim.gained`, `opinion.formed`, `province.liberated`, `prisoner.released` | declarations every third month; peace (white, victory, forced exhaustion at 120 months) |
 | 7 | `military` | `army.*`, `battle.fought`, `siege.*`, `prisoner.taken`, `character.died` (battle) | monthly: raising, routes, battles, sieges, upkeep and desertion; before `health` so battle deaths precede succession |
-| 8 | `health` | `character.fell_ill`, `character.recovered`, `character.died`, `house.extinct` | monthly illness, old age and mishap rolls |
-| 9 | `family` | `character.born`, `character.died` (childbirth), `house.extinct` | monthly birth rolls for married women |
-| 10 | `succession` | `title.passed`, `regency.*`, `claim.gained`, `opinion.formed`, `house.founded`, `treasury.inherited` | resolves every title whose holder died this turn |
-| 11 | `court` | `character.married`, `character.appeared`, `house.raised`, `character.left_court`, `title.passed` | matchmaking, lowborn spouses, grants, and leaving court |
+| 8 | `intrigue` | `scheme.*`, `secret.learned`, `blackmail.exacted`, `character.died` (murder, before `health` and `succession`), `claim.gained` (fabricated), `treasury.transferred`, `opinion.formed` | yearly decision to scheme (a roll recorded in `scheme.started`: success, end turn, discovery turn), monthly resolution, yearly leaks |
+| 9 | `health` | `character.fell_ill`, `character.recovered`, `character.died`, `house.extinct` | monthly illness, old age and mishap rolls |
+| 10 | `family` | `character.born`, `character.died` (childbirth), `house.extinct` | monthly birth rolls for married women |
+| 11 | `succession` | `title.passed`, `regency.*`, `claim.gained`, `opinion.formed`, `house.founded`, `treasury.inherited` | resolves every title whose holder died this turn |
+| 12 | `court` | `character.married`, `character.appeared`, `house.raised`, `character.left_court`, `title.passed` | matchmaking, lowborn spouses, grants, and leaving court |
+| 13 | `diplomacy` | `marriage.arranged`, `alliance.*`, `war.call`, `war.joined`, `war.call_refused`, `treasury.transferred` (dowry), `character.married` | after `court`: rulers arrange dynastic marriages (months 3 and 9), pacts form from marriages, calls to arms answer the turn's `war.declared`; a joined ally raises its army in `military` next turn |
+| 14 | `instability` | `faction.*`, `crisis.*`, `uprising.*`, `war.declared` (independence), `realm.founded`, `title.created`, `title.passed` (usurpation, independence, forfeit), `title.liege_changed`, `treasury.transferred` (gift) | after `diplomacy`: grievances, factions, ultimatums, claimant crises and peasant risings; all rolls are recorded in the event that starts the matter |
 
 Genesis (`world.created`, `realm.founded`) is followed by `title.created` for every hold, march
 and Crown, then houses and characters (`house.founded`, `character.appeared`,

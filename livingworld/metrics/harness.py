@@ -231,6 +231,18 @@ POLITICAL_METRICS: dict[str, tuple[str, float]] = {
     "war_realm_year_share": ("war_ruler_year_share", 1.0),
     "bankruptcies_per_century": ("bankruptcies", -2.0),
     "event_family_max_share": ("family", 1.0),
+    "alliances_formed_per_century": ("alliances_formed", -2.0),
+    "betrayals_per_century": ("betrayals", -2.0),
+    "political_marriages_per_century": ("political_marriages", -2.0),
+    "call_refusal_share": ("refusal_share", 1.0),
+    "revolts_per_50y": ("revolts", -1.0),
+    "uprisings_per_50y": ("uprisings", -1.0),
+    "revolt_success_share": ("revolt_success_share", 1.0),
+    "succession_crises_per_50y": ("crises", -1.0),
+    "successful_plots_per_50y": ("plots_successful", -1.0),
+    "plot_discovery_share": ("plot_discovery_share", 1.0),
+    "murders_per_century": ("murders", -2.0),
+    "secrets_learned_per_century": ("secrets_learned", -2.0),
 }
 
 

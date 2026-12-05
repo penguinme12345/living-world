@@ -282,10 +282,12 @@ async function loadHolderHouses() {
 async function pullEvents() {
   for (let pages = 0; pages < 10; pages++) {
     const page = await api("/api/events?after_id=" + S.lastEventId + "&limit=500");
-    if (!page.events.length) break;
     for (const e of page.events) S.feed.push(e);
-    S.lastEventId = page.events[page.events.length - 1].id;
-    if (page.events.length < 500) break;
+    // Secret events are not sent, so the page says how far it scanned (older servers: the last id).
+    const scanned = page.scanned === undefined ? page.events.length : page.scanned;
+    if (!scanned) break;
+    S.lastEventId = page.scanned_to === undefined ? page.events[page.events.length - 1].id : page.scanned_to;
+    if (scanned < 500) break;
   }
   if (S.feed.length > FEED_KEEP) S.feed.splice(0, S.feed.length - FEED_KEEP);
   renderFeed();

@@ -74,3 +74,7 @@ table.wartable td { padding: 2px 4px; vertical-align: top; border-top: 1px solid
 .scorebar .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #888; } .scorebar .bartext { position: relative; font-size: 10px; padding-left: 4px; }
 svg.spark { width: 100%; height: 54px; background: #15171b; border: 1px solid var(--line); }
 details.wargroup > summary { cursor: pointer; color: var(--muted); } li.warkey { font-weight: 600; }
+svg.web { width: 100%; background: #15171b; border: 1px solid var(--line); } svg.web text { fill: var(--text); font-size: 10px; }
+svg.web .weff { stroke-width: 2; } svg.web .ally { stroke: #6fbf73; } svg.web .war { stroke: #e06c6c; stroke-dasharray: 4 3; }
+.truthbanner { background: #3a2a14; border: 1px dashed var(--accent); color: var(--accent); padding: 3px 6px; margin: 4px 0; font-size: 11px; }
+table.truth { border-left: 2px dashed var(--accent); } ol.beats { padding-left: 18px; } ol.beats li { margin: 3px 0; } .beatkind { color: var(--accent); margin-right: 4px; font-weight: 600; }

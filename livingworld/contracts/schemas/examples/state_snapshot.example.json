@@ -50,6 +50,7 @@
   ],
   "realms": [
     {
+      "allies": [],
       "army_strength": 0,
       "at_war": [],
       "capital": 0,

@@ -5,12 +5,18 @@ from __future__ import annotations
 
 from livingworld.contracts import (
     MAX_ARMIES_IN_SNAPSHOT,
+    AllianceView,
     ArmyView,
+    CrisisView,
     EconomyPoint,
     EconomyView,
+    FactionView,
     LoanView,
     PoliticsSnapshot,
+    SchemeView,
+    SecretView,
     StoryBeatPage,
+    UprisingView,
     WarView,
 )
 from livingworld.engine.politics import rules
@@ -77,7 +83,7 @@ def _army_view(world: World, a: Army) -> ArmyView:
     )  # fmt: skip
 
 
-def _war_view(world: World, w: War, armies: list[int]) -> WarView:
+def _war_view(world: World, w: War, armies: list[int], joined: list[int] | None = None) -> WarView:
     ps = world.people
     info = war_info(world, w.id)
 
@@ -101,8 +107,86 @@ def _war_view(world: World, w: War, armies: list[int]) -> WarView:
         outcome=w.outcome, score=w.score,
         weariness=list(info.weariness) if info is not None else [0.0, 0.0],
         occupied=[] if w.ended_turn is not None else occupied, battles=w.battles,
-        armies=armies, ceded=list(w.ceded), tribute=w.tribute,
+        armies=armies, joined=list(joined or []), ceded=list(w.ceded), tribute=w.tribute,
     )  # fmt: skip
+
+
+def _joined(store: EventStore, war: int | None = None) -> dict[int, list[int]]:
+    """Crowns that joined each war by call, read from ``war.joined`` events."""
+    out: dict[int, list[int]] = {}
+    after = 0
+    while True:
+        page = store.page(after, 2000, types=["war.joined"])
+        for e in page.events:
+            w = int(e.details["war"])
+            if war is None or w == war:
+                out.setdefault(w, []).extend(int(t) for t in e.details["titles"])
+        if page.next_after_id is None:
+            return out
+        after = page.next_after_id
+
+
+def _recent(world: World, ended: int | None) -> bool:
+    return ended is None or ended >= world.turn - ENDED_WAR_YEARS * 12
+
+
+def _b_views(world: World) -> dict[str, list]:  # type: ignore[type-arg]
+    """The 3c-3e collections: active items plus those ended in the last 20 years. Schemes and
+    secrets are the truth view (debug only); the people-facing story is the event log."""
+    pol, ps = world.politics, world.people
+
+    def realm(t: int) -> int | None:
+        return ps.titles[t].realm
+
+    return {
+        "alliances": [
+            AllianceView(
+                id=a.id, a=a.a, b=a.b, realm_a=realm(a.a), realm_b=realm(a.b), kind=a.kind,
+                formed_turn=a.formed_turn, ended_turn=a.ended_turn, end_reason=a.end_reason,
+                links=[list(x) for x in a.links],
+            )
+            for a in pol.alliances if _recent(world, a.ended_turn)
+        ],
+        "factions": [
+            FactionView(
+                id=f.id, kind=f.kind, target=f.target, leader=f.leader, members=list(f.members),
+                claimant=f.claimant, strength=round(f.strength, 3), formed_turn=f.formed_turn,
+                ended_turn=f.ended_turn, outcome=f.outcome, war=f.war,
+            )
+            for f in pol.factions if _recent(world, f.ended_turn)
+        ],
+        "crises": [
+            CrisisView(
+                id=c.id, title=c.title, incumbent=c.incumbent, claimant=c.claimant,
+                reason=c.reason, began_turn=c.began_turn, ended_turn=c.ended_turn,
+                outcome=c.outcome, faction=c.faction,
+            )
+            for c in pol.crises if _recent(world, c.ended_turn)
+        ],
+        "uprisings": [
+            UprisingView(
+                id=u.id, province=u.province, strength=u.strength, began_turn=u.began_turn,
+                ends_turn=u.ends_turn, outcome=u.outcome,
+            )
+            for u in pol.uprisings if u.outcome is None or u.ends_turn >= world.turn - 240
+        ],
+        "schemes": [
+            SchemeView(
+                id=x.id, kind=x.kind, schemer=x.schemer, target=x.target,
+                accomplices=list(x.accomplices), started_turn=x.started_turn,
+                ends_turn=x.ends_turn, outcome=x.outcome, discovered_turn=x.discovered_turn,
+            )
+            for x in pol.schemes if x.outcome is None or x.ends_turn >= world.turn - 240
+        ],
+        "secrets": [
+            SecretView(
+                id=x.id, kind=x.kind, event_id=x.event_id, subject=x.subject,
+                known_by=list(x.known_by), created_turn=x.created_turn,
+                exposed_turn=x.exposed_turn,
+            )
+            for x in pol.secrets if x.created_turn >= world.turn - 240
+        ][-200:],
+    }  # fmt: skip
 
 
 def _loan_view(ln: Loan) -> LoanView:
@@ -148,8 +232,9 @@ class PoliticsReads:
         by_war: dict[int, list[int]] = {}
         for aid in pol.active_armies:
             by_war.setdefault(pol.armies[aid].war, []).append(aid)
+        joined = _joined(self._store)
         wars = [
-            _war_view(world, w, by_war.get(w.id, []))
+            _war_view(world, w, by_war.get(w.id, []), joined.get(w.id))
             for w in pol.wars
             if w.ended_turn is None or w.ended_turn >= horizon
         ]
@@ -161,6 +246,7 @@ class PoliticsReads:
         return PoliticsSnapshot(
             world_id=world.config.world_id, turn=world.turn, wars=wars, armies=armies,
             loans=loans, names=self._political_names(wars, armies, loans),
+            **_b_views(world),
         )  # fmt: skip
 
     def war(self, war_id: int) -> WarView | None:
@@ -169,7 +255,7 @@ class PoliticsReads:
         if not 0 <= war_id < len(pol.wars):
             return None
         armies = [i for i in pol.active_armies if pol.armies[i].war == war_id]
-        return _war_view(world, pol.wars[war_id], armies)
+        return _war_view(world, pol.wars[war_id], armies, _joined(self._store, war_id).get(war_id))
 
     def economy(self, realm: int) -> EconomyView | None:
         """One realm's money: ruler treasury, yearly estimates, loans, and the yearly history

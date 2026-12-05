@@ -175,6 +175,15 @@ def politics_belief(world: World, turn: int, kind: str, s: Any, a: Any) -> Belie
         if kind == "crowns":
             return Belief(tuple(rules.crowns_of(world, s)))
         return Belief(tuple(pretexts(world, s, int(a), turn)))
+    if kind in ("crown_of", "liege_of", "holding_unrest", "liege_weakness", "has_claim",
+                "knows_secret", "vassal_power"):  # fmt: skip
+        if s is None or not 0 <= s < len(chars):
+            return None
+        return belief_b(world, turn, kind, s, a)
+    if kind == "allies":
+        if s is None or not 0 <= s < len(ps.titles) or ps.titles[s].tier != 2:
+            return None
+        return Belief(tuple(pol.allies_of(s)))
     if kind == "province":
         if s is None or not 0 <= s < len(world.provinces):
             return None
@@ -246,3 +255,76 @@ def politics_belief(world: World, turn: int, kind: str, s: Any, a: Any) -> Belie
             return None
         return Belief(rules.travel_time(world, s, int(a)))
     return None
+
+
+def belief_b(world: World, turn: int, kind: str, s: int, a: Any) -> Belief | None:
+    """Step 3c-3e facts about one character."""
+    ps, pol = world.people, world.politics
+    c = ps.characters[s]
+    if kind == "crown_of":
+        pt = ps.primary_title(c)
+        realm = None
+        if pt is not None:
+            realm = ps.realm_of(pt.id)
+        elif c.house is not None and ps.houses[c.house].seat is not None:
+            realm = world.provinces[ps.houses[c.house].seat].owner
+        return Belief(None if realm is None else world.realms[realm].title)
+    if kind == "liege_of":
+        pt = ps.primary_title(c)
+        if pt is None or pt.liege is None:
+            return Belief(None)
+        return Belief(ps.titles[pt.liege].holder)
+    if kind == "holding_unrest":
+        owned = [t for t in c.titles if ps.titles[t].tier == 0]
+        if not owned:
+            return Belief(0.0)
+        return Belief(sum(world.provinces[t].unrest for t in owned) / len(owned))
+    if kind == "liege_weakness":
+        pt = ps.primary_title(c)
+        if pt is None or pt.liege is None or ps.titles[pt.liege].holder is None:
+            return Belief(0.0)
+        lg = ps.characters[ps.titles[pt.liege].holder]
+        w = 0.0
+        if lg.age(turn) < 16 or lg.regent is not None:
+            w += 0.4
+        if lg.captor is not None:
+            w += 0.4
+        newest = max((ps.titles[t].holder_since or 0) for t in lg.titles) if lg.titles else 0
+        if turn - newest < 60:
+            w += 0.3
+        if lg.gold < 0:
+            w += 0.2
+        crowns = rules.crowns_of(world, lg.id)
+        if any(pol.wars_of(t) for t in crowns):
+            w += 0.2
+        return Belief(min(1.0, w))
+    if kind == "vassal_power":
+        pt = ps.primary_title(c)
+        if pt is None or pt.liege is None:
+            return Belief(0.0)
+        mine = sum(world.provinces[h].manpower for t in c.titles for h in _holds(ps, t))
+        crown = pt.liege
+        while ps.titles[crown].liege is not None:
+            crown = ps.titles[crown].liege
+        total = max(
+            1, sum(p.manpower for p in world.provinces if p.owner == ps.titles[crown].realm)
+        )
+        return Belief(min(1.0, mine / total))
+    if kind == "has_claim":
+        return Belief(int(a) in c.claims)
+    if kind == "knows_secret":
+        o = int(a)
+        for sec in pol.secrets:
+            if sec.subject == o and s in sec.known_by:
+                return Belief(True)
+        return Belief(False)
+    return None
+
+
+def _holds(ps: Any, title: int) -> list[int]:
+    t = ps.titles[title]
+    if t.tier == 0:
+        return [t.id]
+    return [
+        h for h in t.holds if ps.titles[h].liege == title or ps.titles[h].liege is None
+    ] or list(t.holds)

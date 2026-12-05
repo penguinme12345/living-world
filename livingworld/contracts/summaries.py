@@ -8,8 +8,10 @@ How a line is rendered (:func:`render_summary`):
 1. Pick a template, first match wins: ``summary.key`` and its shorter dotted prefixes down to
    (not including) the event type (``title.passed.inheritance`` for a ``title.passed`` event), then
    ``<type>.<variant>`` where the variant is the value of the detail (or summary param) named in
-   ``VARIANT_FIELDS[type]`` (e.g. ``reason``), then ``type``. Unknown keys get a generic line
-   built from the type ("Dragon awaken at Vell"), so new event types never break a viewer.
+   ``VARIANT_FIELDS[type]`` (e.g. ``reason``), or ``<type>.<flag>`` when the detail named
+   in ``FLAG_VARIANTS[type]`` is true (``alliance.formed.renewal``), then ``type``. Unknown
+   keys get a generic line built from the type ("Dragon awaken at Vell"), so new event types
+   never break a viewer.
 2. Build the placeholder values, later steps overriding earlier ones:
    ``details`` -> ``summary.params`` -> each actor under its ``role`` -> ``place``. An actor's
    ``kind`` also fills a placeholder of that name when nothing else did. Entity references
@@ -53,6 +55,9 @@ SUMMARY_TEMPLATES: Final[dict[str, str]] = {
     "character.fell_ill": "{character} fell ill with {illness}.",
     "character.recovered": "{character} recovered from {illness}.",
     "character.died": "{character} died {cause}, aged {age}.",
+    "character.died.execution": "{character} was executed, aged {age}.",
+    "character.died.murder": "{character} was murdered, aged {age}.",
+    "character.died.battle": "{character} fell in battle, aged {age}.",
     "character.left_court": "{character} left court at {age} to make a life elsewhere.",
     "house.founded": "{founder} founded {house}.",
     "house.founded.offshoot": "{founder} founded {house}, {v_offshoot} of {parent_house}.",
@@ -98,8 +103,8 @@ SUMMARY_TEMPLATES: Final[dict[str, str]] = {
     "war.ended.defender_victory": "{war} ended in victory for the defenders {years}.",
     "war.ended.white_peace": "{war} ended in a white peace {years}.",
     "war.ended.exhaustion": "{war} ended as both sides ran out of strength, {years}.",
-    "army.raised": "{owner} raised {strength} soldiers under {commander}.",
-    "army.marched": "{commander} marched {army} out from {place} {purpose}.",
+    "army.raised": "{owner} raised {strength} soldiers as {army}.",
+    "army.marched": "{army} marched out from {place} {purpose}.",
     "army.arrived": "{army} arrived at {place}.",
     "army.disbanded": "{army} was disbanded.",
     "army.disbanded.peace": "{army} was sent home at the peace.",
@@ -132,6 +137,42 @@ SUMMARY_TEMPLATES: Final[dict[str, str]] = {
     "loan.made": "{lender} lent {principal} gold to {borrower}.",
     "loan.repaid": "{borrower} repaid a loan to {lender}.",
     "loan.defaulted": "{borrower} defaulted on a loan from {lender}.",
+    # ---- Step 3c-3e: alliances, instability, intrigue (draft; docs/event-types.md rules) ----
+    "marriage.arranged": "A marriage was arranged between {groom} and {bride}.",
+    "marriage.arranged.alliance": "{groom} and {bride} were betrothed to seal an alliance.",
+    "marriage.arranged.heir": "{groom} and {bride} were betrothed to secure an heir.",
+    "marriage.arranged.peace": "{groom} and {bride} were betrothed to make peace.",
+    "alliance.formed": "{a} and {b} swore an alliance.",
+    "alliance.formed.renewal": "{a} and {b} renewed their alliance.",
+    "alliance.ended": "The alliance of {a} and {b} ended.",
+    "alliance.ended.death": "The alliance of {a} and {b} lapsed with a death.",
+    "alliance.ended.expired": "The alliance of {a} and {b} ran its course.",
+    "alliance.ended.conflict": "The alliance of {a} and {b} ended over conflicting loyalties.",
+    "alliance.ended.war_between": "The alliance of {a} and {b} ended as they went to war.",
+    "alliance.broken": "{breaker} broke faith with {victim}.",
+    "alliance.broken.betrayal": "{breaker} betrayed its ally {victim}.",
+    "alliance.broken.refused_repeatedly": "{victim} cast off {breaker} after repeated refusals.",
+    "war.call": "{caller} called {ally} to war.",
+    "war.joined": "{ally} joined the war on the side of {caller}.",
+    "war.call_refused": "{ally} refused the call of {caller}.",
+    "faction.formed": "{leader} formed a faction against {target}.",
+    "faction.joined": "{member} joined the faction against {target}.",
+    "faction.left": "{member} left the faction against {target}.",
+    "faction.dissolved": "The faction against {target} dissolved.",
+    "faction.ultimatum": "{leader}'s faction gave {liege} an ultimatum.",
+    "faction.conceded": "{liege} conceded to the faction of {leader}.",
+    "crisis.began": "A succession crisis began over {title}.",
+    "crisis.settled": "The succession crisis over {title} was settled.",
+    "uprising.began": "Peasants rose against {holder} at {place}.",
+    "uprising.crushed": "The uprising at {place} was crushed.",
+    "uprising.succeeded": "The uprising at {place} drove out {holder}.",
+    "tax.policy_changed": "{ruler} changed the tax policy of the realm.",
+    "scheme.started": "{schemer} began a secret scheme against {target}.",
+    "scheme.discovered": "{discoverer} uncovered a scheme by {schemer}.",
+    "scheme.succeeded": "{schemer}'s scheme against {target} succeeded.",
+    "scheme.failed": "{schemer}'s scheme against {target} failed.",
+    "secret.learned": "{learner} learned a secret.",
+    "blackmail.exacted": "{blackmailer} blackmailed {victim}.",
     "province.famine": "Famine struck {place}.",
     "province.famine.war": "Famine struck {place} in the wake of war.",
     "province.famine.harvest": "Famine struck {place} after the harvest failed.",
@@ -139,6 +180,7 @@ SUMMARY_TEMPLATES: Final[dict[str, str]] = {
 
 #: Detail whose value selects a ``<type>.<variant>`` template when ``summary.key`` has none.
 VARIANT_FIELDS: Final[dict[str, str]] = {
+    "character.died": "cause",
     "title.passed": "reason",
     "opinion.formed": "reason",
     "house.founded": "origin",
@@ -149,7 +191,13 @@ VARIANT_FIELDS: Final[dict[str, str]] = {
     "treasury.transferred": "reason",
     "province.famine": "cause",
     "treasury.inherited": "reason",
+    "marriage.arranged": "purpose",
+    "alliance.ended": "reason",
+    "alliance.broken": "reason",
 }
+
+#: Detail flags that select a ``<type>.<flag>`` template when true (a renewed alliance).
+FLAG_VARIANTS: Final[dict[str, str]] = {"alliance.formed": "renewal"}
 
 #: Plain integer ids in details/params that name an entity, per event type: field -> kind.
 #: (Actors normally supply these names; this covers ids that only appear in details.)
@@ -231,6 +279,8 @@ VALUE_TEXT: Final[dict[str, dict[str, str]]] = {
         "childbirth": "in childbirth",
         "mishap": "in a mishap",
         "battle": "in battle",
+        "execution": "by execution",
+        "murder": "by murder",
     },
     "illness": {
         "fever": "a fever",
@@ -427,6 +477,11 @@ def template_for(record: EventRecord) -> str | None:
             if found is not None:
                 return found
             parts.pop()
+    flag = FLAG_VARIANTS.get(record.type)
+    if flag is not None and record.details.get(flag) is True:
+        found = SUMMARY_TEMPLATES.get(f"{record.type}.{flag}")
+        if found is not None:
+            return found
     field = VARIANT_FIELDS.get(record.type)
     if field is not None:
         variant = record.details.get(field)
@@ -467,6 +522,7 @@ def templates_document() -> dict[str, Any]:
         "templates": dict(SUMMARY_TEMPLATES),
         "value_text": {k: dict(v) for k, v in VALUE_TEXT.items()},
         "variant_fields": dict(VARIANT_FIELDS),
+        "flag_variants": dict(FLAG_VARIANTS),
         "ref_fields": {k: dict(v) for k, v in REF_FIELDS.items()},
         "default_vocabulary": dict(DEFAULT_VOCABULARY),
         "rules": __doc__.split("How a line is rendered (:func:`render_summary`):", 1)[1].strip()

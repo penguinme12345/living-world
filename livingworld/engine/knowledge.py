@@ -236,8 +236,45 @@ class Knowledge:
         """Living adult candidates to lead an army of ``title``'s polity (ruler first)."""
         return tuple(self._value("commanders", title, default=()))
 
+    # ---- Step 3c-3e: alliances, instability, intrigue ----------------------------------------
+
+    def crown_of(self, c: int) -> int | None:
+        """The Crown title of ``c``'s realm (None for a landless wanderer)."""
+        return self._value("crown_of", c)
+
+    def allies(self, title: int) -> tuple[int, ...]:
+        return tuple(self._value("allies", title, default=()))
+
+    def is_allied(self, a: int, b: int) -> bool:
+        return b in self.allies(a)
+
+    def liege_of(self, c: int) -> int | None:
+        """The character that holds ``c``'s liege title (None for a Crown holder)."""
+        return self._value("liege_of", c)
+
+    def holding_unrest(self, c: int) -> float:
+        """Mean unrest of the provinces under ``c``'s titles."""
+        return float(self._value("holding_unrest", c, default=0.0))
+
+    def vassal_power(self, c: int) -> float:
+        """The share of the realm's levies that ``c``'s lands could raise (0..1)."""
+        return float(self._value("vassal_power", c, default=0.0))
+
+    def liege_weakness(self, c: int) -> float:
+        """0..1: how weak ``c``'s liege looks (a minor or captive ruler, debt, a losing war)."""
+        return float(self._value("liege_weakness", c, default=0.0))
+
+    def has_claim_on(self, c: int, title: int) -> bool:
+        return bool(self._value("has_claim", c, title, default=False))
+
+    def knows_secret_of(self, c: int, other: int) -> bool:
+        """Does ``c`` hold a secret about ``other``?"""
+        return bool(self._value("knows_secret", c, other, default=False))
+
 
 POLITICS_KINDS = frozenset({
+    "crown_of", "allies", "vassal_power", "liege_of", "holding_unrest", "liege_weakness",
+    "has_claim", "knows_secret",
     "gold", "income", "debt", "holdings", "province", "crowns", "neighbour_titles", "strength",
     "province_count", "wars_of", "last_war_end", "last_opportunism", "pretexts", "war", "army",
     "enemy_holds", "enemy_armies", "travel_time", "captive", "commanders", "own_realm",

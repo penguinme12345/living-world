@@ -66,6 +66,8 @@ ENTITY_KINDS: Final = (
     "alliance",
     "secret",
     "loan",
+    "crisis",
+    "uprising",
 )
 VISIBILITIES: Final = ("public", "private", "secret")
 

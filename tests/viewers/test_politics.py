@@ -81,9 +81,9 @@ class PoliticalSession(FakeSession):
             for p in base.provinces
         ]  # fmt: skip
         realms = [
-            replace(base.realms[0], ruler=2, house=0, treasury=500, income=120, debt=0,
+            replace(base.realms[0], title=100, ruler=2, house=0, treasury=500, income=120, debt=0,
                     manpower=300, army_strength=400, at_war=[0], war_weariness=0.2),
-            replace(base.realms[1], ruler=None, treasury=-80, income=30, debt=80,
+            replace(base.realms[1], title=101, ruler=None, treasury=-80, income=30, debt=80,
                     manpower=100, army_strength=0, at_war=[0], war_weariness=0.7),
         ]  # fmt: skip
         return replace(base, provinces=provinces, realms=realms)

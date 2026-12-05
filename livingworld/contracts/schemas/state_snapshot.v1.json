@@ -126,6 +126,14 @@
     "RealmView": {
       "additionalProperties": true,
       "properties": {
+        "allies": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "type": "array"
+        },
         "army_strength": {
           "maximum": 9007199254740991,
           "minimum": -9007199254740991,

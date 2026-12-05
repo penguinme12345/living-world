@@ -79,6 +79,9 @@ def _strongest_vassal(ctx: TurnContext, crown: Title, dead_id: int) -> int | Non
     return max(sorted(counts), key=lambda h: (counts[h], -h))
 
 
+UNION_CROWNS = 4  # a union of this many Crowns is divided among the children at death
+
+
 def plan_estate(
     ctx: TurnContext, dead: Character
 ) -> tuple[list[tuple[Title, int, str]], list[int]]:
@@ -93,7 +96,8 @@ def plan_estate(
     out: list[tuple[Title, int, str]] = []
     if order:
         heir = order[0]
-        if primary.law == "eldest" or len(titles) == 1:
+        union = sum(1 for t in titles if t.tier == CROWN) >= UNION_CROWNS
+        if (primary.law == "eldest" and not union) or len(titles) == 1:
             out = [(t, heir, "inheritance") for t in titles]
         else:
             pool = [c for c in child_lines[1:]]
@@ -108,7 +112,13 @@ def plan_estate(
                 else:
                     recipient = heir
                 holder_of[t.id] = recipient
-                out.append((t, recipient, "partition" if recipient != heir else "inheritance"))
+                out.append(
+                    (
+                        t,
+                        recipient,
+                        "partition" if recipient != heir and not union else "inheritance",
+                    )
+                )
         return out, [c for c in order[1:]]
     # no heir
     if primary.tier == CROWN:

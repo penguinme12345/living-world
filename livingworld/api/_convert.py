@@ -159,6 +159,10 @@ def state_snapshot(world: World, last_event_id: int) -> StateSnapshot:
                 income=0 if ruler is None else ps.characters[ruler].income,
                 debt=0 if ruler is None else realm_debt(world, ruler),
                 manpower=manpower[r.id], army_strength=army.get(r.id, 0),
+                allies=sorted({
+                    x for x in (ps.titles[t].realm for t in pol.allies_of(r.title))
+                    if x is not None
+                }) if r.title is not None else [],
                 at_war=[w for w in pol.active_wars
                         if r.title is not None and pol.wars[w].side_of(r.title) is not None],
                 war_weariness=max(

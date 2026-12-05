@@ -21,10 +21,13 @@ def test_system_order_is_fixed() -> None:
         "economy",
         "war",
         "military",
+        "intrigue",
         "health",
         "family",
         "succession",
         "court",
+        "diplomacy",
+        "instability",
     ]
 
 

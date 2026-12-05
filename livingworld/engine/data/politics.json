@@ -31,8 +31,8 @@
     "max_war_months": 120,
     "min_war_months": 18,
     "opportunism_cooldown_years": 15,
-    "cooldown_years": 22,
-    "max_active_wars": 6,
+    "cooldown_years": 18,
+    "max_active_wars": 8,
     "decision_period": 3,
     "siege_base_months": 5,
     "unpaid_loss": 0.3

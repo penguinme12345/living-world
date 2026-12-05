@@ -25,7 +25,8 @@ register(
 )  # fmt: skip
 register(
     EventType(
-        "realm.founded", NAME, people_reducers.realm_founded, description="A Crown was founded."
+        "realm.founded", NAME, people_reducers.realm_founded, description="A Crown was founded.",
+        also=("instability",)
     )
 )  # fmt: skip
 

@@ -9,6 +9,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from livingworld.engine.knowledge import Knowledge
+from livingworld.minds import diplomacy
 
 WAR_THRESHOLD = 3.0
 OPPORTUNISM_PENALTY = 2.5
@@ -48,11 +49,18 @@ def choose_war(
     income = max(100, k.income(ruler))
     if gold < -income:
         return None  # cannot pay for an army
+    reach = sum(k.province_count(c) for c in k.crowns(ruler))
+    sprawl = 0.08 * max(0, reach - 60)  # an overstretched ruler stops conquering
     best: WarIntent | None = None
     for target in k.neighbour_titles(title):
         defender = k.holder(target)
         if defender is None or defender == ruler or k.wars_of(target):
             continue
+        betray = False
+        if k.is_allied(title, target):
+            if not diplomacy.consider_betrayal(k, ruler, defender):
+                continue
+            betray = True
         theirs = max(1, k.strength(target))
         ratio = own / theirs
         if ratio < 0.8:
@@ -74,11 +82,15 @@ def choose_war(
         else:
             continue
         score += 0.4 * min(3.0, k.province_count(target) / max(1.0, k.province_count(title)))
+        score -= sprawl
+        if betray:
+            score -= 0.6
+            why.append("betrayal")
         if ratio > 1.3:
             why.append("stronger")
         if score > WAR_THRESHOLD and (best is None or score > best.score):
             best = WarIntent(target, pretext, tuple(goal), round(score, 3), tuple(why))
-    if best is None or act_roll >= 0.2:
+    if best is None or act_roll >= 0.22:
         return None
     return best
 
@@ -121,13 +133,13 @@ def choose_orders(k: Knowledge, army: int) -> int | None:
     bold = False
     if info.commander is not None:
         bold = "bold" in k.traits(info.commander)
-    need = 1.0 if bold else 1.4
+    need = 0.9 if bold else 1.1
     best: int | None = None
     best_cost = 1e9
     enemies = k.enemy_armies(info.war, info.side)
     for _aid, pos, strength in enemies:
         t = k.travel_time(info.position, pos)
-        if t is None or t > 5 or pos == info.position:
+        if t is None or t > 8 or pos == info.position:
             continue
         pinfo = k.province_info(pos)
         at_home = (

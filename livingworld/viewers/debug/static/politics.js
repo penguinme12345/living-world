@@ -12,7 +12,7 @@ const BATTLE_FLASH_TURNS = 3;
 async function loadPolitics() {
   try {
     const d = await api("/api/politics");
-    S.pol = { wars: d.wars || [], armies: d.armies || [], unavailable: false };
+    S.pol = { wars: d.wars || [], armies: d.armies || [], uprisings: d.uprisings || [], unavailable: false };
     learnNames(d.names);
   } catch (_) {
     S.pol = { wars: [], armies: [], unavailable: true };
@@ -109,6 +109,38 @@ function drawArmyLayer(ctx) {
     ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r);
     ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r);
     ctx.stroke();
+  }
+  const seat = (r) => { const p = S.provinces.get(r.capital); return p ? [p.seat.x * sc, p.seat.y * sc] : null; };
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "rgba(110,200,120,.9)";
+  for (const r of S.realms.values()) {
+    for (const aid of r.allies || []) {
+      const o = S.realms.get(aid);
+      if (!o || o.id < r.id) continue;
+      const p1 = seat(r), p2 = seat(o);
+      if (!p1 || !p2) continue;
+      ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = "#e06c6c";
+  ctx.lineWidth = 2;
+  for (const w of S.pol.wars) {
+    if (w.ended_turn !== null && w.ended_turn !== undefined) continue;
+    for (const rid of w.joined_realms || []) {
+      const r = S.realms.get(rid);
+      const pt = r ? seat(r) : null;
+      if (pt) { ctx.beginPath(); ctx.arc(pt[0], pt[1], 8, 0, 6.2832); ctx.stroke(); }
+    }
+  }
+  for (const u of S.pol.uprisings || []) {
+    if (u.outcome) continue;
+    const p = S.provinces.get(u.province);
+    if (!p) continue;
+    ctx.strokeStyle = "#ff9a3c";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath(); ctx.arc(p.seat.x * sc, p.seat.y * sc, 6 + sc, 0, 6.2832); ctx.stroke();
+    ctx.setLineDash([]);
   }
   for (const a of S.pol.armies) {
     const pt = armyPoint(a);

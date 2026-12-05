@@ -75,7 +75,7 @@ def settle(ctx: TurnContext) -> int:
             continue
         t_, tr = tax.get(cid, 0), tribute.get(cid, 0)
         court = -int(eco["court_rate"] * max(0, t_ + tr))
-        yearly = max(100, (t_ + tr) * 4, c.income)
+        yearly = max(40, (t_ + tr) * 4, c.income)
         floor = eco["estate_floor_years"] * yearly
         estate = -int(eco["estate_drain"] * (c.gold - floor)) if c.gold > floor else 0
         ar, it = army.get(cid, 0), interest.get(cid, 0)

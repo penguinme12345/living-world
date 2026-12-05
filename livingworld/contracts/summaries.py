@@ -176,6 +176,32 @@ SUMMARY_TEMPLATES: Final[dict[str, str]] = {
     "province.famine": "Famine struck {place}.",
     "province.famine.war": "Famine struck {place} in the wake of war.",
     "province.famine.harvest": "Famine struck {place} after the harvest failed.",
+    "wild.seeded": (
+        "The wild lands stirred with beasts and monsters, {total} of them across {provinces} "
+        "provinces."
+    ),
+    "monster.culled": (
+        "{holder}'s people drove back {total} monsters in {place}, mostly {species}."
+    ),
+    "monster.culled.hunters": (
+        "Hunters of {holder} thinned the monsters in {place}, and {total} fell."
+    ),
+    "monster.promoted": (
+        "Out of the {species} packs of {place} rose {chief}, who bent the rest to one will."
+    ),
+    "tribe.settled": "{chief} led the {species} tribe into {place}.",
+    "tribe.settled.wild": (
+        "{chief} led the {species} tribe out of the wilds and seized {title} from {displaced}. "
+        "{house} was born."
+    ),
+    "tribe.settled.wild.no_displaced": (
+        "{chief} led the {species} tribe out of the wilds and settled {place}."
+    ),
+    "tribe.settled.genesis": (
+        "The {species} tribe of {chief} already held {place} when the chronicle began."
+    ),
+    "title.passed.tribe": "{heir} took {title} for the tribe, driving out {previous}.",
+    "claim.gained.tribe_seized": "{claimant} still claims {title}, taken by the tribe.",
 }
 
 #: Detail whose value selects a ``<type>.<variant>`` template when ``summary.key`` has none.
@@ -192,12 +218,17 @@ VARIANT_FIELDS: Final[dict[str, str]] = {
     "province.famine": "cause",
     "treasury.inherited": "reason",
     "marriage.arranged": "purpose",
+    "monster.culled": "by",
     "alliance.ended": "reason",
     "alliance.broken": "reason",
 }
 
 #: Detail flags that select a ``<type>.<flag>`` template when true (a renewed alliance).
 FLAG_VARIANTS: Final[dict[str, str]] = {"alliance.formed": "renewal"}
+
+#: Detail that, when present and null, selects ``<summary key>.no_<detail>`` (a tribe that
+#: displaced no one).
+NULL_VARIANTS: Final[dict[str, str]] = {"tribe.settled": "displaced"}
 
 #: Plain integer ids in details/params that name an entity, per event type: field -> kind.
 #: (Actors normally supply these names; this covers ids that only appear in details.)
@@ -288,7 +319,19 @@ VALUE_TEXT: Final[dict[str, dict[str, str]]] = {
         "flux": "the flux",
         "cough": "a racking cough",
     },
-    "species": {"human": "human", "elder": "elder", "hillfolk": "hillfolk"},
+    "species": {
+        "human": "human",
+        "elder": "elder",
+        "hillfolk": "hillfolk",
+        "fangfolk": "fangfolk",
+        "hornfolk": "hornfolk",
+        "ooze": "ooze",
+        "gnarl": "gnarl",
+        "brute": "brute",
+        "scaleling": "scaleling",
+        "howler": "howler",
+        "wyrm": "wyrm",
+    },
     "sex": {"female": "female", "male": "male"},
     "law": {
         "eldest": "eldest-heir succession",
@@ -303,6 +346,7 @@ VALUE_TEXT: Final[dict[str, dict[str, str]]] = {
         "genesis": "was among the founding families",
         "lowborn_spouse": "came to court as a lowborn spouse",
         "raised": "was raised from the household",
+        "wild": "rose out of the wild",
     },
     "regency.ended:reason": {
         "came_of_age": "as the ward came of age",
@@ -327,6 +371,7 @@ VALUE_TEXT: Final[dict[str, dict[str, str]]] = {
         "debt": "over an unpaid debt",
         "passed_over": "after being passed over",
         "escheat_kin": "as kin of the last holder",
+        "tribe_seized": "after a tribe took it",
     },
     "opinion.formed:reason": {
         "passed_over": "passed over",
@@ -467,6 +512,16 @@ def _duration(years: int) -> str:
 
 def template_for(record: EventRecord) -> str | None:
     """The template used for ``record`` (see rule 1 in the module docstring), or None."""
+    null_field = NULL_VARIANTS.get(record.type)
+    if (
+        null_field is not None
+        and null_field in record.details
+        and record.details[null_field] is None
+    ):
+        key = record.summary.key if record.summary is not None else record.type
+        found = SUMMARY_TEMPLATES.get(f"{key}.no_{null_field}")
+        if found is not None:
+            return found
     if record.summary is not None:
         parts = record.summary.key.split(".")
         while len(parts) >= 2:
@@ -523,6 +578,7 @@ def templates_document() -> dict[str, Any]:
         "value_text": {k: dict(v) for k, v in VALUE_TEXT.items()},
         "variant_fields": dict(VARIANT_FIELDS),
         "flag_variants": dict(FLAG_VARIANTS),
+        "null_variants": dict(NULL_VARIANTS),
         "ref_fields": {k: dict(v) for k, v in REF_FIELDS.items()},
         "default_vocabulary": dict(DEFAULT_VOCABULARY),
         "rules": __doc__.split("How a line is rendered (:func:`render_summary`):", 1)[1].strip()

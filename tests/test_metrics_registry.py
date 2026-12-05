@@ -28,6 +28,12 @@ STEP2_ACTIVE = {
     "realm_count",
     "characters_alive",
 }
+STEP4A_ACTIVE = {
+    "species_politically_relevant",
+    "species_max_share",
+    "tribes_settled_per_century",
+    "monsters_promoted_per_century",
+}
 STEP3_ACTIVE = {
     "alliances_formed_per_century",
     "political_marriages_per_century",
@@ -77,7 +83,11 @@ NOT_YET_GATES = {"events_per_year"}
 def test_entries_are_well_formed_definitions() -> None:
     for m in registry.METRICS:
         assert isinstance(m, Metric)
-        expected = "active" if m.name in STEP1_ACTIVE | STEP2_ACTIVE | STEP3_ACTIVE else "pending"
+        expected = (
+            "active"
+            if m.name in STEP1_ACTIVE | STEP2_ACTIVE | STEP3_ACTIVE | STEP4A_ACTIVE
+            else "pending"
+        )
         assert m.status == expected, f"{m.name}: active from its step on, pending before"
         assert m.band_confirmed is False, f"{m.name}: bands are proposals until Jay confirms"
         assert m.value is None and m.per_seed == [] and m.verdict == "no_value"

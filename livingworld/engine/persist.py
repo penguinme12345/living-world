@@ -160,6 +160,8 @@ def load_world(world_dir: Path) -> World:
         if len(row) > 8:
             pr.devastation, pr.manpower, pr.occupier = row[8], row[9], row[10]
             pr.buildings = list(row[11])
+        if len(row) > 12:
+            pr.wild = {str(k): int(v) for k, v in row[12].items()}
     world = World(
         config=config,
         grid=grid,

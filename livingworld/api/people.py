@@ -11,11 +11,15 @@ from livingworld.contracts import (
     ChronicleLine,
     ChroniclePage,
     EntityRef,
+    EssenceCell,
+    EssenceMap,
     FamilyTree,
     GameDate,
     HouseView,
     OpinionView,
     SkillView,
+    SpeciesOverview,
+    SpeciesStat,
     TitleView,
     render_summary,
 )
@@ -29,6 +33,8 @@ CHRONICLE_EXCLUDED = (
     "opinion.formed",
     "title.liege_changed",
     "crowd.year_tallied",
+    "wild.year_tallied",
+    "essence.year_tallied",
     "character.fell_ill",
     "character.recovered",
     "treasury.inherited",
@@ -187,6 +193,7 @@ class PeopleReads:
             traits=list(c.traits), species=c.species, evolution_stage=c.evolution_stage,
             supernatural_traits=list(c.supernatural_traits),
             skills=[SkillView(**s) for s in c.skills], essence=c.essence,
+            essence_now=c.essence_now,
             father=c.father, mother=c.mother, spouse=c.spouse,
             former_spouses=list(c.former_spouses), children=list(c.children), titles=titles,
             primary_title=None if pt is None else pt.id, liege=liege, regent=c.regent,
@@ -222,6 +229,59 @@ class PeopleReads:
             if v is not None:
                 out.append(v)
         return out
+
+    # ---- species and the wild (Step 4a) -----------------------------------------------------
+
+    def species_overview(self) -> SpeciesOverview:
+        w = self._world_for_names()
+        ps = w.people
+        table = species_table()
+        alive = dict.fromkeys(table, 0)
+        named = dict.fromkeys(table, 0)
+        land = dict.fromkeys(table, 0)
+        tribes = dict.fromkeys(table, 0)
+        wild = dict.fromkeys(table, 0)
+        for c in ps.characters:
+            named[c.species] += 1
+        for cid in ps.living:
+            alive[ps.characters[cid].species] += 1
+        for t in ps.titles:
+            if t.holder is not None:
+                land[ps.characters[t.holder].species] += 1
+        for cid in ps.living:
+            c = ps.characters[cid]
+            if c.titles and table[c.species].kind == "monster":
+                tribes[c.species] += 1
+        for p in w.provinces:
+            for sid, n in p.wild.items():
+                wild[sid] += n
+        total = sum(alive.values()) or 1
+        rows = [
+            SpeciesStat(
+                species=sid, kind=table[sid].kind, alive=alive[sid], named_total=named[sid],
+                share=round(alive[sid] / total, 4), holds_land=land[sid], wild=wild[sid],
+                tribes=tribes[sid],
+            )
+            for sid in sorted(table, key=lambda s: (-alive[s], -named[s], s))
+        ]  # fmt: skip
+        return SpeciesOverview(
+            world_id=w.config.world_id, turn=self._now(), species=rows,
+            names=self._names(species=sorted(table)),
+        )  # fmt: skip
+
+    def essence_map(self) -> EssenceMap:
+        from livingworld.engine.spirit import spirit_field
+
+        w = self._world_for_names()
+        spirit = spirit_field(w)
+        cells = [
+            EssenceCell(province=p.id, spirit=spirit[p.id], wild=dict(sorted(p.wild.items())))
+            for p in w.provinces
+        ]
+        return EssenceMap(
+            world_id=w.config.world_id, turn=self._now(), cells=cells,
+            names=self._names(species=sorted(species_table())),
+        )  # fmt: skip
 
     # ---- houses ----------------------------------------------------------------------------
 

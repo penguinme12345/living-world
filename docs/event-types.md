@@ -294,6 +294,63 @@ had no news for twelve years. `interest` is 0..100 with diminishing returns. Arc
 log (the narrator's truth view); `secret` is true when a beat comes from a hidden plot or a
 disguised murder.
 
+## Step 4a (species, wild monsters, tribes, essence) catalogue
+
+Monsters have two tiers, like commoners. The wild is a crowd tier: a count per species per
+province (`Province.wild`), changed only by events. A single monster becomes a character only
+when it is *promoted*, and a tribe is a house of monsters that holds land in the ordinary title
+tree. Spirit (the ambient spiritual-energy field) is a pure function of the seed and the map, so
+it has no event; `essence_now` (the energy a character holds) is set by a yearly bookkeeping
+event.
+
+| type | system | actors | place | details | summary params | summary key |
+|---|---|---|---|---|---|---|
+| `wild.seeded` | genesis | none | null | `wild` (province id as string -> species -> count) | `provinces`, `total` | none |
+| `wild.year_tallied` | wildlife (bookkeeping) | none | null | `year, changes` (`[province, species, delta]` rows, the rolls already applied), `total` | `year`, `total` | none |
+| `monster.culled` | wildlife | character: `holder` (hold holder, if any); realm: `realm` | province | `province, culls` (species -> count), `total`, `by` (`levy`, `hunters` or `garrison`) | `total`, `species` (largest cull) | none |
+| `monster.promoted` | wildlife | character: `chief`; house: `house` | province | `province, species, chief, house, wild_before, chance` | `species` | none |
+| `tribe.settled` | genesis, wildlife | character: `chief`; house: `house`; title: `title`; character: `displaced` (if any); house: `displaced_house` | province | `province, species, chief, house, title, displaced, wild_count, origin` (`genesis` or `wild`) | `species`, `origin` | `tribe.settled.<origin>` |
+| `essence.year_tallied` | essence (bookkeeping) | none | null | `year, values` (`[character, essence_now]` rows) | `year` | none |
+
+Rules:
+
+* `wild.seeded` is the only place wild counts are created. `wild.year_tallied` carries signed
+  deltas (growth, spillover to neighbours), never absolute counts, and a count never goes below 0.
+* `monster.culled` is batched: at most one per province per year. Its reducer subtracts `culls`.
+* `monster.promoted` takes one monster out of the wild count (`wild` minus 1 for `species`) and is
+  followed, in the same turn, by `house.raised` (the tribe's house), `character.appeared` (origin
+  `wild`, the chief) and `tribe.settled` caused by it. A chief is only promoted when the tribe can
+  settle, so the pair always appears together: promoted tells who rose, settled tells what changed.
+* `tribe.settled` is a record (its reducer changes nothing). The land passes in the `title.passed`
+  that follows it, with the new reason `tribe`. The displaced holder gets `claim.gained` (reason
+  `tribe_seized`) and an `opinion.formed` toward the chief (reason `dispossessed`), so a human
+  lord's revenge, a war for the claim, or a march against the tribe grows out of the log.
+* A genesis tribe (`origin` `genesis`) has no `monster.promoted`; its `tribe.settled` follows the
+  house's genesis `title.passed`.
+* `title.passed` reason `tribe` is new. Summary key `title.passed.tribe`.
+* `essence.year_tallied` lists only characters whose value changed. A character's capacity is
+  `essence` (from `character.appeared`); `essence_now` refills from the spirit of the province
+  where the character lives (the seat of the primary title, else the house seat), scaled by the
+  species' `magic_affinity`, up to capacity.
+* Chronicle: `monster.promoted` and `tribe.settled` are chronicle lines for the chief's house;
+  `monster.culled` has no house actor, so it stays out of chronicles; the two
+  year_tallied types are bookkeeping and never appear.
+
+### Species roster (Step 4a)
+
+`engine/data/species.json`: three civilised peoples (human, elder, hillfolk), two beast peoples
+(fangfolk, hornfolk) and six monster species (ooze, gnarl, brute, scaleling, howler, wyrm). Each
+has its own interbreeding group, so a monster never marries a human. New fields: `kind`,
+`realm_weight` (how readily genesis gives the people a realm), `wild` (genesis crowd size per
+province in good habitat), `promote_at` (crowd size at which a chief can rise) and `temperament`.
+
+### Genesis placement (Step 4a)
+
+With the default `species_mix` and `peoples` true, genesis gives elder, hill and beast peoples a
+few realms of their own where the terrain suits them (humans keep the rest), mixes minorities
+into every realm, plants a few monster tribes on lone holds, and seeds the wild. `peoples` false
+or a custom `species_mix` keeps the older behaviour (species picked per house).
+
 ## Chronicle selection
 
 `chronicle(house)` = events with the house as an actor, oldest first, excluding

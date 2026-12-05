@@ -432,7 +432,7 @@ def title_passed(world: World, record: EventRecord) -> None:
         raise _err(record, f"title {t.id} is held by {t.holder}, event says {frm}")
     if _field(record, "reason", str) not in (
         "genesis", "inheritance", "partition", "escheat", "grant", "vassal_elevated", "conquest",
-        "independence", "usurpation", "forfeit",
+        "independence", "usurpation", "forfeit", "tribe",
     ):  # fmt: skip
         raise _err(record, "bad reason")
     old_house = None

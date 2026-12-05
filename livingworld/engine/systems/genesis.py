@@ -101,6 +101,10 @@ def run(ctx: TurnContext) -> None:
             caused_by=[created],
         )
     genesis_people.emit_titles(ctx, plan, owner, capitals)
+    if cfg.peoples:
+        from livingworld.engine.systems import wildlife
+
+        wildlife.seed_wild(ctx)
     genesis_people.populate(ctx, plan, rng_for(cfg.seed, "genesis.people", 0))
 
 

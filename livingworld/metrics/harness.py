@@ -27,6 +27,7 @@ from livingworld.engine import Simulation, WorldConfig, hash_chain, rebuild_from
 from livingworld.engine.config import TURNS_PER_YEAR
 from livingworld.engine.events import bookkeeping_types
 from livingworld.engine.people import invariants
+from livingworld.engine.people.species import species_table
 from livingworld.engine.state import World
 from livingworld.metrics.political import GATE_BEATS, political_stats
 from livingworld.metrics.registry import METRICS
@@ -94,6 +95,39 @@ def completed_reigns(world: World, events: Iterable[EventRecord]) -> list[float]
     return out
 
 
+def species_stats(world: World, counts: dict[str, int], years: int) -> dict[str, Any]:
+    """Step 4a: who is alive, who holds land and who has risen out of the wild."""
+    ps = world.people
+    table = species_table()
+    alive = dict.fromkeys(table, 0)
+    named = dict.fromkeys(table, 0)
+    land = dict.fromkeys(table, 0)
+    for c in ps.characters:
+        named[c.species] += 1
+    for cid in ps.living:
+        alive[ps.characters[cid].species] += 1
+    for t in ps.titles:
+        if t.holder is not None:
+            land[ps.characters[t.holder].species] += 1
+    total_alive = sum(alive.values()) or 1
+    total_named = sum(named.values()) or 1
+    return {
+        "species_relevant": sum(1 for s in table if land[s] > 0),
+        "species_max_share": round(max(alive.values()) / total_alive, 4),
+        "tribes_settled": counts.get("tribe.settled", 0),
+        "monsters_promoted": counts.get("monster.promoted", 0),
+        "species": {
+            s: {
+                "alive": alive[s],
+                "named": named[s],
+                "named_share": round(named[s] / total_named, 4),
+                "holds_land": land[s],
+            }
+            for s in sorted(table)
+        },
+    }
+
+
 def _save_load_matches(config: WorldConfig, check_turns: int, save_turn: int, expect: Any) -> bool:
     with tempfile.TemporaryDirectory(prefix="lw-metrics-") as tmp:
         world_dir = Path(tmp) / "world"
@@ -143,6 +177,7 @@ def run_seed(
         ps = sim.world.people
         reigns = completed_reigns(sim.world, sim.store.iter_all())
         political = political_stats(sim.store.iter_all(), years)
+        political.update(species_stats(sim.world, counts, years))
         rulers = len({t.holder for t in ps.titles if t.tier == 2 and t.holder is not None})
         final_hash = sim.state_hash()
         replay = rebuild_from_log(config, sim.store, sim.turn).state_hash() == final_hash
@@ -244,6 +279,10 @@ POLITICAL_METRICS: dict[str, tuple[str, float]] = {
     "murders_per_century": ("murders", -2.0),
     "secrets_learned_per_century": ("secrets_learned", -2.0),
     "event_type_variety": ("type_variety", 1.0),
+    "species_politically_relevant": ("species_relevant", 1.0),
+    "species_max_share": ("species_max_share", 1.0),
+    "tribes_settled_per_century": ("tribes_settled", -2.0),
+    "monsters_promoted_per_century": ("monsters_promoted", -2.0),
 }
 
 

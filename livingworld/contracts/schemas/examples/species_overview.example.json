@@ -1,0 +1,36 @@
+{
+  "names": {
+    "character:0": "Aldric Vell",
+    "character:1": "Bera",
+    "character:2": "Corin Vell",
+    "house:0": "House Vell",
+    "species:human": "Human",
+    "title:2": "Crown of Vell"
+  },
+  "schema": "livingworld.species_overview",
+  "schema_version": 1,
+  "species": [
+    {
+      "alive": 40,
+      "holds_land": 5,
+      "kind": "civilised",
+      "named_total": 60,
+      "share": 0.8,
+      "species": "human",
+      "tribes": 0,
+      "wild": 0
+    },
+    {
+      "alive": 3,
+      "holds_land": 1,
+      "kind": "monster",
+      "named_total": 3,
+      "share": 0.06,
+      "species": "gnarl",
+      "tribes": 1,
+      "wild": 64
+    }
+  ],
+  "turn": 15,
+  "world_id": "seed-11-0f3a9c2e"
+}

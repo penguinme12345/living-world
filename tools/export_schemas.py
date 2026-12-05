@@ -40,6 +40,7 @@ from livingworld.contracts import (
     CHARACTER_VIEW_SCHEMA,
     CHRONICLE_PAGE_SCHEMA,
     ENTITY_KINDS,
+    ESSENCE_MAP_SCHEMA,
     EVENT_SCHEMA_VERSION,
     EVENT_TYPE_PATTERN,
     FAMILY_TREE_SCHEMA,
@@ -51,6 +52,7 @@ from livingworld.contracts import (
     PEOPLE_SCHEMA_VERSION,
     QUALITY_REPORT_SCHEMA,
     QUALITY_REPORT_SCHEMA_VERSION,
+    SPECIES_OVERVIEW_SCHEMA,
     STATE_SNAPSHOT_SCHEMA,
     STORY_ARCS_SCHEMA,
     VERDICTS,
@@ -65,6 +67,8 @@ from livingworld.contracts import (
     ChroniclePage,
     ContractError,
     EntityRef,
+    EssenceCell,
+    EssenceMap,
     EventPage,
     EventRecord,
     FamilyTree,
@@ -86,6 +90,8 @@ from livingworld.contracts import (
     RunInfo,
     SeedValue,
     SkillView,
+    SpeciesOverview,
+    SpeciesStat,
     StateSnapshot,
     StoryArc,
     StoryArcPage,
@@ -522,6 +528,28 @@ def example_notable_view() -> NotableView:
     )  # fmt: skip
 
 
+def example_species_overview() -> SpeciesOverview:
+    return SpeciesOverview(
+        world_id=EXAMPLE_WORLD, turn=15, names={"species:human": "Human", **EXAMPLE_PEOPLE_NAMES},
+        species=[
+            SpeciesStat(species="human", kind="civilised", alive=40, named_total=60, share=0.8,
+                        holds_land=5, wild=0, tribes=0),
+            SpeciesStat(species="gnarl", kind="monster", alive=3, named_total=3, share=0.06,
+                        holds_land=1, wild=64, tribes=1),
+        ],
+    )  # fmt: skip
+
+
+def example_essence_map() -> EssenceMap:
+    return EssenceMap(
+        world_id=EXAMPLE_WORLD, turn=15, names=EXAMPLE_PEOPLE_NAMES,
+        cells=[
+            EssenceCell(province=0, spirit=0.42, wild={}),
+            EssenceCell(province=1, spirit=0.71, wild={"gnarl": 64}),
+        ],
+    )  # fmt: skip
+
+
 def example_run_status() -> RunStatus:
     return RunStatus(
         world_id=EXAMPLE_WORLD,
@@ -577,6 +605,10 @@ CONSTS: dict[tuple[type, str], Any] = {
     (ChroniclePage, "schema_version"): PEOPLE_SCHEMA_VERSION,
     (StoryArcPage, "schema"): STORY_ARCS_SCHEMA,
     (StoryArcPage, "schema_version"): PEOPLE_SCHEMA_VERSION,
+    (SpeciesOverview, "schema"): SPECIES_OVERVIEW_SCHEMA,
+    (SpeciesOverview, "schema_version"): PEOPLE_SCHEMA_VERSION,
+    (EssenceMap, "schema"): ESSENCE_MAP_SCHEMA,
+    (EssenceMap, "schema_version"): PEOPLE_SCHEMA_VERSION,
     (NotableView, "schema"): NOTABLE_SCHEMA,
     (NotableView, "schema_version"): PEOPLE_SCHEMA_VERSION,
 }
@@ -838,6 +870,18 @@ ROOT_TYPES: tuple[RootType, ...] = (
         "A notable character: who they are, what they want (goals marked `secret` are hidden "
         "plans) and their own history.",
         example_notable_view,
+    ),
+    RootType(
+        SpeciesOverview, "species_overview", PEOPLE_SCHEMA_VERSION,
+        "Living World species overview",
+        "Each species at a glance: named characters alive, land held, wild population, tribes.",
+        example_species_overview,
+    ),
+    RootType(
+        EssenceMap, "essence_map", PEOPLE_SCHEMA_VERSION,
+        "Living World essence map",
+        "The ambient spirit field and the wild monster populations, per province.",
+        example_essence_map,
     ),
 )  # fmt: skip
 

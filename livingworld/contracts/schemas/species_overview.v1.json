@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "SpeciesStat": {
+      "additionalProperties": true,
+      "description": "One species at a glance (Step 4a).",
+      "properties": {
+        "alive": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "holds_land": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "named_total": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "share": {
+          "type": "number"
+        },
+        "species": {
+          "type": "string"
+        },
+        "tribes": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "wild": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "alive",
+        "holds_land",
+        "kind",
+        "named_total",
+        "share",
+        "species",
+        "tribes",
+        "wild"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:species_overview:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Each species at a glance: named characters alive, land held, wild population, tribes. Readers ignore unknown properties; enum-like strings are open; adding an optional property does not bump schema_version.",
+  "properties": {
+    "names": {
+      "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+      "type": "object"
+    },
+    "schema": {
+      "const": "livingworld.species_overview",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "species": {
+      "items": {
+        "$ref": "#/$defs/SpeciesStat"
+      },
+      "type": "array"
+    },
+    "turn": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "turn",
+    "world_id"
+  ],
+  "title": "Living World species overview",
+  "type": "object"
+}

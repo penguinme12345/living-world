@@ -1,0 +1,27 @@
+{
+  "cells": [
+    {
+      "province": 0,
+      "spirit": 0.42,
+      "wild": {}
+    },
+    {
+      "province": 1,
+      "spirit": 0.71,
+      "wild": {
+        "gnarl": 64
+      }
+    }
+  ],
+  "names": {
+    "character:0": "Aldric Vell",
+    "character:1": "Bera",
+    "character:2": "Corin Vell",
+    "house:0": "House Vell",
+    "title:2": "Crown of Vell"
+  },
+  "schema": "livingworld.essence_map",
+  "schema_version": 1,
+  "turn": 15,
+  "world_id": "seed-11-0f3a9c2e"
+}

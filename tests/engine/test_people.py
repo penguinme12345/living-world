@@ -97,7 +97,7 @@ def test_species_table_and_interbreeding_groups() -> None:
 
 
 def test_default_world_is_humans_only() -> None:
-    with Simulation.create(small_config(9)) as sim:
+    with Simulation.create(small_config(9, peoples=False)) as sim:
         sim.step(12 * 30)
         assert {c.species for c in sim.world.people.characters} == {"human"}
 
@@ -195,6 +195,7 @@ def test_truth_knowledge_agrees_with_the_world() -> None:
 
 
 def _log(seed: int, years: int, **cfg: object) -> tuple[list, Simulation]:
+    cfg.setdefault("peoples", False)  # Step 2 expectations are about a humans-only world
     sim = Simulation.create(small_config(seed, **cfg), commit_every=12)
     sim.step(12 * years)
     sim.flush()

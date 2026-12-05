@@ -28,6 +28,7 @@ from livingworld.engine.systems import (
     development,
     diplomacy,
     economy,
+    essence,
     family,
     genesis,
     harvest,
@@ -37,11 +38,12 @@ from livingworld.engine.systems import (
     military,
     succession,
     war,
+    wildlife,
 )
 
 ORDER: tuple[ModuleType, ...] = (
     calendar, harvest, development, crowd, economy, war, military, intrigue, health, family,
-    succession, court, diplomacy, instability,
+    succession, court, diplomacy, instability, wildlife, essence,
 )  # fmt: skip
 GENESIS: ModuleType = genesis
 

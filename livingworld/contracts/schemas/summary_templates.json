@@ -11,6 +11,9 @@
     "alliance.formed": "renewal"
   },
   "missing": "?",
+  "null_variants": {
+    "tribe.settled": "displaced"
+  },
   "ref_fields": {
     "army.commander_named": {
       "army": "army",
@@ -141,6 +144,7 @@
     "character.married": "{character} married {spouse}.",
     "character.recovered": "{character} recovered from {illness}.",
     "claim.gained": "{claimant} gained a claim on {title} {reason}.",
+    "claim.gained.tribe_seized": "{claimant} still claims {title}, taken by the tribe.",
     "crisis.began": "A succession crisis began over {title}.",
     "crisis.settled": "The succession crisis over {title} was settled.",
     "crowd.year_tallied": "Year {year} was tallied: {population} people across the land.",
@@ -164,6 +168,9 @@
     "marriage.arranged.alliance": "{groom} and {bride} were betrothed to seal an alliance.",
     "marriage.arranged.heir": "{groom} and {bride} were betrothed to secure an heir.",
     "marriage.arranged.peace": "{groom} and {bride} were betrothed to make peace.",
+    "monster.culled": "{holder}'s people drove back {total} monsters in {place}, mostly {species}.",
+    "monster.culled.hunters": "Hunters of {holder} thinned the monsters in {place}, and {total} fell.",
+    "monster.promoted": "Out of the {species} packs of {place} rose {chief}, who bent the rest to one will.",
     "opinion.formed": "{character} formed an opinion of {target}: {reason}.",
     "opinion.formed.aggression": "{character} fears and resents {target} after an unprovoked war.",
     "opinion.formed.bankrupt": "{character} resents {target}, whose bankruptcy cost them dearly.",
@@ -202,6 +209,7 @@
     "title.passed.grant": "{heir} was granted {title} by {granter}.",
     "title.passed.inheritance": "{heir} inherited {title} from {previous}.",
     "title.passed.partition": "{heir} received {title} when the lands of {previous} were divided.",
+    "title.passed.tribe": "{heir} took {title} for the tribe, driving out {previous}.",
     "title.passed.vassal_elevated": "{heir}, the strongest vassal, took {title}.",
     "treasury.bankrupted": "{ruler} went bankrupt, owing {debt} gold.",
     "treasury.inherited": "{heir} inherited the treasury of {dead}.",
@@ -212,6 +220,10 @@
     "treasury.transferred.gift": "{payer} gave {amount} gold to {payee}.",
     "treasury.transferred.ransom": "{payer} paid {amount} gold to ransom captives from {payee}.",
     "treasury.transferred.tribute": "{payer} paid {amount} gold in tribute to {payee}.",
+    "tribe.settled": "{chief} led the {species} tribe into {place}.",
+    "tribe.settled.genesis": "The {species} tribe of {chief} already held {place} when the chronicle began.",
+    "tribe.settled.wild": "{chief} led the {species} tribe out of the wilds and seized {title} from {displaced}. {house} was born.",
+    "tribe.settled.wild.no_displaced": "{chief} led the {species} tribe out of the wilds and settled {place}.",
     "uprising.began": "Peasants rose against {holder} at {place}.",
     "uprising.crushed": "The uprising at {place} was crushed.",
     "uprising.succeeded": "The uprising at {place} drove out {holder}.",
@@ -232,6 +244,7 @@
     "war.ended.exhaustion": "{war} ended as both sides ran out of strength, {years}.",
     "war.ended.white_peace": "{war} ended in a white peace {years}.",
     "war.joined": "{ally} joined the war on the side of {caller}.",
+    "wild.seeded": "The wild lands stirred with beasts and monsters, {total} of them across {provinces} provinces.",
     "world.created": "The world took shape: {provinces} provinces, seed {seed}."
   },
   "value_text": {
@@ -259,14 +272,16 @@
     "character.appeared:origin": {
       "genesis": "was among the founding families",
       "lowborn_spouse": "came to court as a lowborn spouse",
-      "raised": "was raised from the household"
+      "raised": "was raised from the household",
+      "wild": "rose out of the wild"
     },
     "claim.gained:reason": {
       "conquered": "by conquest",
       "debt": "over an unpaid debt",
       "escheat_kin": "as kin of the last holder",
       "partition_share": "from a partition",
-      "passed_over": "after being passed over"
+      "passed_over": "after being passed over",
+      "tribe_seized": "after a tribe took it"
     },
     "house.founded:origin": {
       "genesis": "among the founding houses",
@@ -326,9 +341,17 @@
       "male": "male"
     },
     "species": {
+      "brute": "brute",
       "elder": "elder",
+      "fangfolk": "fangfolk",
+      "gnarl": "gnarl",
       "hillfolk": "hillfolk",
-      "human": "human"
+      "hornfolk": "hornfolk",
+      "howler": "howler",
+      "human": "human",
+      "ooze": "ooze",
+      "scaleling": "scaleling",
+      "wyrm": "wyrm"
     },
     "treasury.transferred:reason": {
       "dowry": "a dowry",
@@ -345,6 +368,7 @@
     "character.died": "cause",
     "house.founded": "origin",
     "marriage.arranged": "purpose",
+    "monster.culled": "by",
     "opinion.formed": "reason",
     "province.famine": "cause",
     "title.passed": "reason",

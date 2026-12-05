@@ -10,7 +10,7 @@ function setView(view) {
   S.view = view;
   document.body.classList.toggle("view-stories", view === "stories");
   for (const a of document.querySelectorAll("#views a")) a.classList.toggle("on", a.dataset.view === view);
-  if (view === "map") renderMap();
+  if (view === "map") { fitScale(); renderMap(); }  // measured now that the pane is visible
 }
 
 // A name only when we really know it: the front page never shows "kind #id".
@@ -132,6 +132,7 @@ function notableCard(n) {
   who.append(paper("h3", null, n.name || "Unnamed"));
   const bits = [];
   if (n.epithet) bits.push(n.epithet);
+  if (n.species_name) bits.push(n.species_name);
   if (n.house_name || n.house) bits.push(n.house_name || n.house);
   const dead = n.living === false || n.alive === false;
   if (n.age !== undefined && n.age !== null) bits.push((dead ? "died aged " : "aged ") + n.age);
@@ -213,7 +214,7 @@ function detailsBox() {
   }
   box.append(t);
   const links = paper("p", "pagelinks");
-  for (const [label, hash] of [["Wars", "#/wars"], ["Alliances", "#/alliances"], ["Factions", "#/factions"], ["Intrigue (debug truth)", "#/intrigue"], ["All story beats", "#/beats"], ["Dynasties", "#/houses"], ["Titles", "#/titles"]]) {
+  for (const [label, hash] of [["Wars", "#/wars"], ["Alliances", "#/alliances"], ["Factions", "#/factions"], ["Intrigue (debug truth)", "#/intrigue"], ["All story beats", "#/beats"], ["Peoples", "#/species"], ["Dynasties", "#/houses"], ["Titles", "#/titles"]]) {
     const a = el("a", label);
     a.href = hash;
     links.append(a, document.createTextNode("  "));
@@ -297,10 +298,47 @@ async function pageArc(id) {
   pane.replaceChildren(page);
 }
 
+// ---- the peoples: species at a glance, the land each holds and its tribes ---------------------
+
+async function pageSpecies() {
+  const [d, tribes] = await Promise.all([
+    api("/api/species"),
+    api("/api/events?types=tribe.settled,monster.promoted&latest=40"),
+  ]);
+  learnNames(d.names);
+  const kinds = { civilised: "people", beast: "beast", monster: "monster" };
+  const table = el("table", null, "wartable");
+  table.append(Object.assign(el("tr"), { innerHTML: "<th>Species</th><th>Kind</th><th>Alive</th><th>Ever named</th><th>Share</th><th>Land held</th><th>Tribes</th><th>Wild</th>" }));
+  for (const x of d.species) {
+    const tr = el("tr");
+    tr.append(el("td", d.names["species:" + x.species] || x.species), el("td", kinds[x.kind] || x.kind), el("td", x.alive), el("td", x.named_total), el("td", Math.round(x.share * 100) + "%"), el("td", x.holds_land), el("td", x.tribes), el("td", x.wild));
+    table.append(tr);
+  }
+  const nodes = [section("Peoples, by living numbers", table)];
+  const ul = el("ul", null, "events");
+  for (const e of [...tribes.events].reverse()) {
+    const li = el("li");
+    li.append(el("span", shortDate(e.date), "when"), eventLink(e.id, e.text));
+    ul.append(li);
+  }
+  nodes.push(section("Tribes and the chiefs who rose", tribes.events.length ? ul : el("span", "No tribe has risen yet.", "muted")));
+  const map = el("a", "See the peoples on the map");
+  map.href = "#/map/species";
+  nodes.push(map);
+  setPanel("Peoples", nodes);
+}
+
 Object.assign(ROUTES, {
+  species: () => pageSpecies(),
   stories: () => pageStories(),
   arc: (id) => pageArc(id),
-  map: () => { setView("map"); return Promise.resolve(); },
+  // "#/map/species" opens the map already in that mode (a link a page or a person can share).
+  map: (mode) => {
+    setView("map");
+    const radio = typeof mode === "string" ? document.querySelector('input[name="mode"][value="' + mode + '"]') : null;
+    if (radio && !radio.checked) radio.click();
+    return Promise.resolve();
+  },
 });
 
 // Keep the front page fresh while the world runs, without losing the reader's place.

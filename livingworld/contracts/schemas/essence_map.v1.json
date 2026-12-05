@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "EssenceCell": {
+      "additionalProperties": true,
+      "properties": {
+        "province": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "type": "integer"
+        },
+        "spirit": {
+          "type": "number"
+        },
+        "wild": {
+          "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+          "type": "object"
+        }
+      },
+      "required": [
+        "province",
+        "spirit"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:livingworld:schema:essence_map:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "The spirit field and wild monster populations, per province (Step 4a).",
+  "properties": {
+    "cells": {
+      "items": {
+        "$ref": "#/$defs/EssenceCell"
+      },
+      "type": "array"
+    },
+    "names": {
+      "description": "Free-form JSON object; values are plain JSON (no NaN, ints within 2**53).",
+      "type": "object"
+    },
+    "schema": {
+      "const": "livingworld.essence_map",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "turn": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+    },
+    "world_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "turn",
+    "world_id"
+  ],
+  "title": "Living World essence map",
+  "type": "object"
+}

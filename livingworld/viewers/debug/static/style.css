@@ -19,7 +19,7 @@ button.link { background: none; border: none; color: var(--link); padding: 0 4px
 #error { background: #4a2222; color: #ffd6d6; padding: 4px 10px; }
 main { flex: 1; display: flex; min-height: 0; }
 #map-pane { flex: 1; padding: 8px; overflow: auto; min-width: 0; }
-#map { display: block; image-rendering: pixelated; max-width: 100%; cursor: crosshair; border: 1px solid var(--line); }
+#map { display: block; image-rendering: pixelated; cursor: crosshair; border: 1px solid var(--line); }
 .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
 #realms { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
 .realm { display: inline-flex; align-items: center; gap: 4px; }

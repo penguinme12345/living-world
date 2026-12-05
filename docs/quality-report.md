@@ -400,6 +400,40 @@ inside).
 - Proposed band: min 1, no upper bound
 - Why: D-08 asks for betrayals and reversals at a steady rate. One per century is a floor, not a target.
 
+## Step 4a: species and the wild
+### `species_politically_relevant`
+
+**Species that hold land at the end.** Catches a world that is humans only, or where every other people died out.
+
+- How computed: per seed, the number of species with at least one living title holder at the end of the run; headline: mean over seeds.
+- Unit: `count`; aggregation: `mean_over_seeds`; introduced in step 4a; gate metric: no
+- Proposed band: min 4.0
+- Why: Step 4 Milestone A: elder, hill and beast peoples and monster tribes must matter, not just exist.
+### `species_max_share`
+
+**Largest species share of living named characters.** Catches one people swallowing the world.
+
+- How computed: per seed, the largest species' share of living named characters at the end; headline: worst seed.
+- Unit: `share`; aggregation: `max_over_seeds`; introduced in step 4a; gate metric: no
+- Proposed band: max 0.7
+- Why: Step 4 Milestone A: humans stay the plurality, not the whole map.
+### `tribes_settled_per_century`
+
+**Monster tribes settled per century.** Checks monster tribes appear and are not a plague.
+
+- How computed: `tribe.settled` events (genesis tribes included), times 100 / years simulated.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 4a; gate metric: no
+- Proposed band: min 2.0, max 40.0
+- Why: Step 4 Milestone A: a monster can found a nation, but the map is not overrun.
+### `monsters_promoted_per_century`
+
+**Wild monsters promoted per century.** Checks chiefs rise out of the wild, at a pace the world can bear.
+
+- How computed: `monster.promoted` events times 100 / years simulated.
+- Unit: `count_per_century`; aggregation: `mean_over_seeds`; introduced in step 4a; gate metric: no
+- Proposed band: min 1.0, max 30.0
+- Why: Step 4 Milestone A.
+
 ## Step 4: truth vs belief
 ### `false_belief_share`
 

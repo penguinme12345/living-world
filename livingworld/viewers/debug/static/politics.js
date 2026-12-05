@@ -3,7 +3,7 @@
 // computed in Python). Loaded after people.js (links, router) and before app.js.
 "use strict";
 
-const OVERLAY_MODES = new Set(["war", "treasury", "debt", "food", "devastation", "manpower"]);
+const OVERLAY_MODES = new Set(["war", "treasury", "debt", "food", "devastation", "manpower", "species", "spirit", "wild"]);
 const KEY_WAR_TYPES = ["war.declared", "war.ended", "siege.fell"];
 const BATTLE_FLASH_TURNS = 3;
 
@@ -39,7 +39,7 @@ function overlayRgb(pid) {
     const hit = (o.legend || []).find((l) => l.value === v);
     return hit ? hit.rgb : UNOWNED;
   }
-  const lo = ["devastation", "unrest"].includes(o.mode) ? 0 : o.legend.min;
+  const lo = ["devastation", "unrest", "spirit"].includes(o.mode) ? 0 : o.legend.min;
   const hi = o.legend.max;
   return heatRgb(hi > lo ? (v - lo) / (hi - lo) : 0);
 }
@@ -65,13 +65,13 @@ function renderOverlayLegend() {
   box.hidden = false;
   if (o.kind === "category") {
     for (const l of o.legend) {
-      if (l.value >= 4 && S.warFocus === null) continue;
+      if (o.mode === "war" && l.value >= 4 && S.warFocus === null) continue;
       const item = el("span", null, "realm");
       item.append(swatch(l.rgb), el("span", l.label));
       box.append(item);
     }
   } else {
-    const lo = ["devastation", "unrest"].includes(o.mode) ? 0 : o.legend.min;
+    const lo = ["devastation", "unrest", "spirit"].includes(o.mode) ? 0 : o.legend.min;
     const g = el("span", null, "gradient");
     g.style.background = "linear-gradient(90deg," + css(heatRgb(0)) + "," + css(heatRgb(1)) + ")";
     const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2));

@@ -62,7 +62,10 @@ MAX_ARMIES = 200  # armies sent per call (the map layer needs no more)
 MAX_ENDED_WARS = 100  # finished wars sent per call, newest first
 WAR_EVENTS = 300
 HISTORY_YEARS = 60
-OVERLAY_MODES = ("war", "treasury", "debt", "food", "devastation", "unrest", "manpower")
+OVERLAY_MODES = (
+    "war", "treasury", "debt", "food", "devastation", "unrest", "manpower",
+    "species", "spirit", "wild",
+)  # fmt: skip
 STATIC_FILES = {
     "index.html": "text/html; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
@@ -916,6 +919,82 @@ def _politics_wars(s: Session) -> list[dict[str, Any]]:
     return [w for w in _politics(s).get("wars") or [] if isinstance(w, dict)]
 
 
+#: Colours for the species map: people in blues and greens, beasts in browns, monsters in reds.
+_SPECIES_HUES = {"civilised": (60, 120, 190), "beast": (150, 120, 60), "monster": (180, 60, 60)}
+
+
+def _species_rgb(kind: str, index: int) -> list[int]:
+    base = _SPECIES_HUES.get(kind, (110, 110, 110))
+    shade = (index * 37) % 70 - 35  # told apart inside one kind
+    return [max(0, min(255, c + shade)) for c in base]
+
+
+def _species_overlay(s: Session, mode: str) -> dict[str, Any]:
+    """Map modes of the peoples: who holds each province, and the spirit and wild densities."""
+    turn = s.info().turn
+    essence = getattr(s, "essence_map", None)
+    cells = (_as_dict(essence()) or {}).get("cells", []) if essence is not None else []
+    out: dict[str, Any] = {"mode": mode, "turn": turn}
+    values: dict[str, Any] = {}
+    if mode in ("spirit", "wild"):
+        for c in cells:
+            v = (
+                float(c["spirit"])
+                if mode == "spirit"
+                else float(sum((c.get("wild") or {}).values()))
+            )
+            values[str(c["province"])] = v
+        nums = list(values.values())
+        out["kind"] = "scalar"
+        out["legend"] = {
+            "min": 0.0 if mode == "spirit" else min(nums, default=0.0),
+            "max": max(nums, default=0.0),
+            "label": "spirit" if mode == "spirit" else "wild monsters",
+        }
+        out["values"] = values
+        return out
+    overview = getattr(s, "species_overview", None)
+    stats = (_as_dict(overview()) or {}) if overview is not None else {}
+    kinds = {x["species"]: x["kind"] for x in stats.get("species", [])}
+    display = stats.get("names") or {}
+    order = [x["species"] for x in stats.get("species", [])]
+    wild = {c["province"]: c.get("wild") or {} for c in cells}
+    state = s.state().to_dict()
+    held: dict[str, str] = {}
+    for p in state["provinces"]:
+        holder = p.get("holder")
+        view = _as_dict(s.character(holder)) if holder is not None else None
+        if isinstance(view, dict) and view.get("species"):
+            held[str(p["id"])] = view["species"]
+    used: dict[str, str] = {}
+    for p in state["provinces"]:
+        pid = str(p["id"])
+        sid = held.get(pid)
+        if sid is not None:
+            used[sid] = "held"
+        else:
+            crowd = wild.get(p["id"]) or {}
+            if crowd:
+                sid = max(sorted(crowd), key=lambda k: crowd[k])
+                used.setdefault(sid, "wild")
+        if sid is not None:
+            if sid not in order:
+                order.append(sid)  # a species the overview did not list
+            values[pid] = order.index(sid)
+    legend = []
+    for i, sid in enumerate(order):
+        if sid in used:
+            word = display.get(f"species:{sid}", sid)
+            kind = kinds.get(sid, "beast")
+            word = word if kind == "civilised" else word + " (" + kind + ")"
+            legend.append({
+                "value": i, "rgb": _species_rgb(kind, i),
+                "label": word,
+            })  # fmt: skip
+    out.update(kind="category", legend=legend, values=values)
+    return out
+
+
 def overlay_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]:
     """``/api/overlay?mode=``: one number or category per province; the page only colours it."""
     mode = query.get("mode", [""])[-1]
@@ -924,6 +1003,8 @@ def overlay_endpoint(rt: Runtime, query: dict[str, list[str]]) -> dict[str, Any]
     war_id = parse_int(query.get("war", [None])[-1], "war", -1, -1, 2**53 - 1)
 
     def go(s: Session) -> dict[str, Any]:
+        if mode in ("species", "spirit", "wild"):
+            return _cached(rt, f"overlay-{mode}", s, False, lambda: _species_overlay(s, mode))
         state = s.state().to_dict()
         realms = {r["id"]: r for r in state["realms"]}
         provinces = state["provinces"]
@@ -1198,6 +1279,17 @@ def _featured_id(s: Session) -> int | None:
     return next((r.ruler for r in realms if r.ruler is not None), None)
 
 
+def _with_species(rt: Runtime, s: Session, card: dict[str, Any]) -> dict[str, Any]:
+    """The notable card carries the person's species (the contract view has no such field)."""
+    fn = getattr(s, "character", None)
+    view = _as_dict(fn(card["id"])) if fn is not None and type(card.get("id")) is int else None
+    if isinstance(view, dict) and view.get("species"):
+        names = view.get("names") or {}
+        card = {**card, "species": view["species"]}
+        card["species_name"] = names.get(f"species:{view['species']}") or view["species"]
+    return card
+
+
 def _public_card(card: dict[str, Any], truth: bool) -> dict[str, Any]:
     """Hidden plans (``secret`` goals) show only in a debug-truth view."""
     if not truth and isinstance(card.get("wants"), list):
@@ -1221,7 +1313,7 @@ def notable_endpoint(rt: Runtime, id_: int | None, truth: bool = False) -> dict[
         if data is None:
             raise not_found(f"no character {target}")
         data.setdefault("id", target)
-        return _public_card(data, truth)
+        return _public_card(_with_species(rt, s, data), truth)
 
     return rt.call(go)
 
@@ -1300,6 +1392,8 @@ def stories_endpoint(rt: Runtime, truth: bool = False) -> dict[str, Any]:
         card = _as_dict(fn(target, **_tk(truth))) if fn is not None and target is not None else None
         if not isinstance(card, dict) and target is not None:
             card = _notable_fallback(rt, s, target)
+        if isinstance(card, dict):
+            card = _with_species(rt, s, card)
         out["notable"] = _public_card(card, truth) if isinstance(card, dict) else None
         if truth:
             out["truth"] = True
@@ -1672,6 +1766,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(factions_endpoint(rt))
         elif parts[1:] == ["intrigue"]:
             self._json(intrigue_endpoint(rt, self._truth(url)))
+        elif parts[1:] == ["species"]:
+            self._json(view_endpoint(rt, "species_overview", what="species"))
         elif parts[1:] == ["stories"]:
             self._json(stories_endpoint(rt, self._truth(url)))
         elif parts[1:] == ["chapters"]:

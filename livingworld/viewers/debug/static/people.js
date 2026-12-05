@@ -249,6 +249,7 @@ async function pageCharacter(id) {
   const rows = [
     ["house", houseNode],
     ["sex / culture", c.sex + " / " + (c.culture || "-")],
+    ["people", (c.names && c.names["species:" + c.species]) || c.species || "-"],
     ["born", (c.birth_date ? "year " + c.birth_date.year : "turn " + c.birth_turn) + " (" + (c.origin || "-") + ")"],
     ["status", status + (c.alive && c.in_court === false ? ", left court" : "")],
     ["health", c.illness ? c.health + "/100, " + c.illness : bar(c.health, 100, String(c.health), "health")],
@@ -270,7 +271,7 @@ async function pageCharacter(id) {
     ["evolution stage", c.evolution_stage === undefined || c.evolution_stage === null ? "-" : c.evolution_stage],
     ["supernatural traits", chips(c.supernatural_traits, "none")],
     ["skills", chips(supernaturalSkills(c).map((s) => ({ name: (s.name || s.id) + (s.tier ? " (T" + s.tier + ")" : "") })), "none")],
-    ["essence", c.essence === undefined || c.essence === null ? "-" : Number(c.essence).toFixed(1)],
+    ["essence", c.essence === undefined || c.essence === null ? "-" : (c.essence_now === undefined ? "" : Number(c.essence_now).toFixed(1) + " of ") + Number(c.essence).toFixed(1)],
   ]);
 
   const family = kvTable([

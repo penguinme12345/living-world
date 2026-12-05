@@ -6,7 +6,7 @@ const NO_PROVINCE = 65535;
 const FEED_KEEP = 3000;
 const FEED_SHOW = 400;
 // Event types that are bookkeeping, hidden by the "hide bookkeeping" toggle (the chronicle view).
-const BOOKKEEPING = ["calendar.", "crowd.year_tallied", "opinion.formed", "treasury.settled", "realm.year_tallied"];
+const BOOKKEEPING = ["calendar.", "crowd.year_tallied", "opinion.formed", "treasury.settled", "realm.year_tallied", "wild.year_tallied", "essence.year_tallied"];
 const GOLDEN = 0.6180339887498949;
 
 const TERRAIN_RGB = {
@@ -160,6 +160,9 @@ function renderMap() {
   const canvas = $("map");
   canvas.width = w * sc;
   canvas.height = h * sc;
+  const dpr = S.dpr || window.devicePixelRatio || 1;
+  canvas.style.width = (w * sc) / dpr + "px";  // CSS size: device pixels / ratio
+  canvas.style.height = (h * sc) / dpr + "px";
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(w * sc, h * sc);
   const px = img.data;
@@ -230,10 +233,29 @@ async function loadMap() {
   fitScale();
 }
 
+const MAX_CELL_PIXELS = 20;
+
+// The scale is whole device pixels per map cell, so the drawing stays crisp at any
+// devicePixelRatio; the canvas then fills the pane in CSS pixels and keeps the map's aspect ratio.
+// A hidden pane (Stories is the default view) measures 0: keep the old scale until it is shown.
 function fitScale() {
-  if (!S.map) return;
-  const avail = Math.max(200, $("map-pane").clientWidth - 20);
-  S.scale = Math.max(1, Math.min(6, Math.floor(avail / S.map.width)));
+  if (!S.map) return false;
+  const pane = $("map-pane");
+  if (!pane.clientWidth || !pane.clientHeight) return false;
+  const canvas = $("map");
+  const dpr = window.devicePixelRatio || 1;
+  const style = getComputedStyle(pane);
+  const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  let other = 0;
+  for (const child of pane.children) if (child !== canvas && !child.hidden) other += child.offsetHeight;
+  const availW = Math.max(200, pane.clientWidth - padX - 4);
+  const availH = Math.max(200, pane.clientHeight - padY - other - 8);
+  const css = Math.min(availW / S.map.width, availH / S.map.height);
+  const old = S.scale;
+  S.scale = Math.max(1, Math.min(MAX_CELL_PIXELS, Math.floor(css * dpr)));
+  S.dpr = dpr;
+  return S.scale !== old;
 }
 
 async function loadState() {
@@ -570,7 +592,9 @@ function wire() {
     const extra = ps && S.mode === "population" ? " - pop " + ps.population : ps && S.mode === "unrest" ? " - unrest " + ps.unrest.toFixed(2) : overlayText(pid);
     $("hover").textContent = provinceName(pid) + (owner ? " - " + owner.name : "") + extra;
   });
-  window.addEventListener("resize", () => { const old = S.scale; fitScale(); if (S.scale !== old) renderMap(); });
+  const refit = () => { if (S.view === "map" && fitScale()) renderMap(); };
+  window.addEventListener("resize", refit);
+  if (window.ResizeObserver) new ResizeObserver(refit).observe($("map-pane"));
   document.addEventListener("keydown", (e) => {
     if (e.code === "Space" && e.target === document.body) { e.preventDefault(); $("btn-play").click(); }
   });

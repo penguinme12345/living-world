@@ -181,6 +181,8 @@ class HousePlan:
     kind: str  # crown | march | hold
     seat: int
     titles: list[int]
+    realm: int = 0
+    tribe: str | None = None  # a monster tribe of this species (Step 4a)
 
 
 def plan_houses(world: World, plan: Plan) -> list[HousePlan]:
@@ -196,23 +198,86 @@ def plan_houses(world: World, plan: Plan) -> list[HousePlan]:
         d = free[:MARCH_DEMESNE]
         march_demesne[mp.title] = d
         taken.update(d)
+    realm_of = {p: r for r, members in enumerate(plan.realm_members) for p in members}
     out: list[HousePlan] = []
     for r, realm in enumerate(world.realms):
-        out.append(HousePlan("crown", realm.capital, [plan.crown_title(r), *crown_demesne[r]]))
+        out.append(
+            HousePlan("crown", realm.capital, [plan.crown_title(r), *crown_demesne[r]], realm=r)
+        )
     for mp in plan.marches:
-        out.append(HousePlan("march", mp.seed, [mp.title, *march_demesne[mp.title]]))
+        out.append(
+            HousePlan("march", mp.seed, [mp.title, *march_demesne[mp.title]], realm=mp.realm)
+        )
     for p in world.provinces:
         if p.id not in taken:
-            out.append(HousePlan("hold", p.id, [p.id]))
+            out.append(HousePlan("hold", p.id, [p.id], realm=realm_of.get(p.id, 0)))
     return out
 
 
-def populate_house(ctx: TurnContext, rng: np.random.Generator, hp: HousePlan) -> None:
+# ---- peoples (Step 4a) -----------------------------------------------------------------------
+
+#: How many realms each non-human people gets at 12 realms (scaled by realm_count / 12).
+PEOPLE_REALMS = (("elder", 2), ("hillfolk", 2), ("fangfolk", 1), ("hornfolk", 1))
+MIN_HABITAT_SHARE = 0.25  # a people only claims a realm whose land suits it this much
+HOME_SHARE = 0.88  # houses of a realm that belong to its own people
+TRIBE_CHANCE = 0.05  # per lone hold house
+MAX_GENESIS_TRIBES = 6
+
+
+def realm_peoples(world: World, plan: Plan) -> list[str] | None:
+    """The people of each realm, or None for the older species-per-house genesis."""
+    cfg = world.config
+    if not cfg.peoples or cfg.species_mix != {"human": 1.0}:
+        return None
+    table = species_table()
+    n = len(world.realms)
+    peoples = ["human"] * n
+    for sid, quota in PEOPLE_REALMS:
+        sp = table[sid]
+        scored = []
+        for r in range(n):
+            if peoples[r] != "human":
+                continue
+            members = plan.realm_members[r]
+            share = sum(world.provinces[p].terrain in sp.habitat for p in members) / max(
+                1, len(members)
+            )
+            scored.append((share, -r, r))
+        scored.sort(reverse=True)
+        for share, _, r in scored[: max(0, round(quota * n / 12))]:
+            if share >= MIN_HABITAT_SHARE:
+                peoples[r] = sid
+    return peoples
+
+
+def _minority(world: World, rng: np.random.Generator, terrain: str, home: str) -> str:
+    table = species_table()
+    ids = sorted(s for s, sp in table.items() if sp.kind != "monster" and s != home)
+    weights = np.array(
+        [table[s].realm_weight * (1.0 if terrain in table[s].habitat else 0.15) for s in ids]
+    )
+    return ids[int(rng.choice(len(ids), p=weights / weights.sum()))]
+
+
+def _tribe_species(world: World, rng: np.random.Generator, terrain: str) -> str | None:
+    table = species_table()
+    ids = sorted(s for s, sp in table.items() if sp.kind == "monster" and terrain in sp.habitat)
+    ids = [s for s in ids if table[s].promote_at > 2]  # the great wyrm never starts as a tribe
+    if not ids:
+        return None
+    weights = np.array([table[s].wild for s in ids], dtype=float)
+    return ids[int(rng.choice(len(ids), p=weights / weights.sum()))]
+
+
+def populate_house(
+    ctx: TurnContext, rng: np.random.Generator, hp: HousePlan, species: str | None = None
+) -> None:
     world = ctx.world
     ps = world.people
     cfg = world.config
     seat = world.provinces[hp.seat]
-    species = _pick_species(world, rng, seat.terrain)
+    if species is None:
+        species = _pick_species(world, rng, seat.terrain)
     sp = get_species(species)
     hname = seat.name if seat.name.lower() not in ps.house_names else new_house_name(
         ps, cfg.seed, world.cultures, seat.culture, rng
@@ -279,8 +344,32 @@ def populate_house(ctx: TurnContext, rng: np.random.Generator, hp: HousePlan) ->
     for tid in hp.titles[1:]:
         if ps.titles[tid].liege != primary:
             ops.emit_liege_changed(ctx, tid, primary)
+    if hp.tribe is not None:
+        from livingworld.engine.systems import wildlife
+
+        wildlife.emit_tribe_settled(
+            ctx, province=seat.id, species=species, chief=founder_id, house=hid, title=primary,
+            displaced=None, origin="genesis",
+        )  # fmt: skip
 
 
 def populate(ctx: TurnContext, plan: Plan, rng: np.random.Generator) -> None:
-    for hp in plan_houses(ctx.world, plan):
-        populate_house(ctx, rng, hp)
+    world = ctx.world
+    peoples = realm_peoples(world, plan)
+    tribes = 0
+    for hp in plan_houses(world, plan):
+        if peoples is None:
+            populate_house(ctx, rng, hp)
+            continue
+        terrain = world.provinces[hp.seat].terrain
+        home = peoples[hp.realm]
+        species = home
+        if hp.kind == "hold":
+            roll = rng.random()
+            tribe = _tribe_species(world, rng, terrain) if roll < TRIBE_CHANCE else None
+            if tribe is not None and tribes < MAX_GENESIS_TRIBES:
+                hp.tribe = species = tribe
+                tribes += 1
+        if hp.tribe is None and hp.kind != "crown" and rng.random() >= HOME_SHARE:
+            species = _minority(world, rng, terrain, home)
+        populate_house(ctx, rng, hp, species)

@@ -219,6 +219,9 @@
     "essence": {
       "type": "number"
     },
+    "essence_now": {
+      "type": "number"
+    },
     "evolution_stage": {
       "maximum": 9007199254740991,
       "minimum": -9007199254740991,

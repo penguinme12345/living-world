@@ -22,6 +22,7 @@
   "death_turn": null,
   "epithet": null,
   "essence": 10.0,
+  "essence_now": 0.0,
   "evolution_stage": 0,
   "father": 0,
   "fertility": 0.8,

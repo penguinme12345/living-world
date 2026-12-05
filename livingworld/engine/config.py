@@ -40,6 +40,10 @@ class WorldConfig:
     culture_laws: list[str] = field(default_factory=lambda: ["partition", "eldest", "eldest"])
     #: Species weights for genesis houses. The default seeds humans only (D-29).
     species_mix: dict[str, float] = field(default_factory=lambda: {"human": 1.0})
+    #: Step 4: place peoples by habitat (elder, hill, beast realms; monster tribes; wild
+    #: monsters). Applies only while ``species_mix`` is the default; False gives the old
+    #: humans-only genesis.
+    peoples: bool = True
     #: Succession sex preference per culture group index (as str): "male" or "female".
     #: Absent = equal (the default; D-24 answer 1).
     sex_preference: dict[str, str] = field(default_factory=dict)

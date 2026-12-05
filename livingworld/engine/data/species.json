@@ -1,36 +1,225 @@
 {
-  "_doc": "Species table (D-29). Placeholder species with generic names; lore comes later (D-31). Lifespan is a typical old age in years; maturity_age is the age of adulthood; fertility multiplies birth chances; interbreeding_group decides who may marry (same group only). Rates in demography.json are written for lifespan 70 and scaled by lifespan/70.",
+  "_doc": "Species table (D-29). Placeholder species with generic names; lore comes later (D-31). Lifespan is a typical old age in years; maturity_age is the age of adulthood; fertility multiplies birth chances; interbreeding_group decides who may marry (same group only). Rates in demography.json are written for lifespan 70 and scaled by lifespan/70. Step 4: kind is civilised | beast | monster; realm_weight is how readily a realm of this people forms at genesis (0 = never); wild is the capacity of one province's wild population at spirit 1.0 and full habitat (0 = no wild population); promote_at is the wild count at which a notable can rise from it.",
   "human": {
     "name": "human",
     "lifespan": 70,
     "maturity_age": 16,
     "fertility": 1.0,
     "size": "medium",
-    "habitat": ["plains", "forest", "hills", "steppe", "marsh", "saltflat"],
+    "habitat": [
+      "plains",
+      "forest",
+      "hills",
+      "steppe",
+      "marsh",
+      "saltflat"
+    ],
     "magic_affinity": 0.3,
     "interbreeding_group": "folk",
-    "essence": 10.0
+    "essence": 10.0,
+    "kind": "civilised",
+    "realm_weight": 1.0,
+    "wild": 0,
+    "promote_at": 0,
+    "temperament": "restless"
   },
   "elder": {
     "name": "elder",
     "lifespan": 200,
     "maturity_age": 30,
-    "fertility": 0.5,
+    "fertility": 0.9,
     "size": "medium",
-    "habitat": ["forest", "hills"],
+    "habitat": [
+      "forest",
+      "hills"
+    ],
     "magic_affinity": 0.8,
     "interbreeding_group": "folk",
-    "essence": 30.0
+    "essence": 30.0,
+    "kind": "civilised",
+    "realm_weight": 0.5,
+    "wild": 0,
+    "promote_at": 0,
+    "temperament": "aloof"
   },
   "hillfolk": {
     "name": "hillfolk",
     "lifespan": 90,
     "maturity_age": 18,
-    "fertility": 0.9,
+    "fertility": 1.1,
     "size": "small",
-    "habitat": ["mountains", "hills"],
+    "habitat": [
+      "mountains",
+      "hills"
+    ],
     "magic_affinity": 0.2,
     "interbreeding_group": "stonekin",
-    "essence": 12.0
+    "essence": 12.0,
+    "kind": "civilised",
+    "realm_weight": 0.5,
+    "wild": 0,
+    "promote_at": 0,
+    "temperament": "stubborn"
+  },
+  "fangfolk": {
+    "size": "medium",
+    "magic_affinity": 0.35,
+    "essence": 9.0,
+    "realm_weight": 0.3,
+    "wild": 0,
+    "promote_at": 0,
+    "temperament": "proud",
+    "maturity_age": 14,
+    "fertility": 1.2,
+    "kind": "beast",
+    "lifespan": 55,
+    "habitat": [
+      "plains",
+      "steppe",
+      "forest"
+    ],
+    "interbreeding_group": "fangkin",
+    "name": "fangfolk"
+  },
+  "hornfolk": {
+    "size": "large",
+    "magic_affinity": 0.3,
+    "essence": 11.0,
+    "realm_weight": 0.25,
+    "wild": 0,
+    "promote_at": 0,
+    "temperament": "patient",
+    "maturity_age": 18,
+    "fertility": 0.9,
+    "kind": "beast",
+    "lifespan": 75,
+    "habitat": [
+      "hills",
+      "steppe",
+      "marsh"
+    ],
+    "interbreeding_group": "hornkin",
+    "name": "hornfolk"
+  },
+  "ooze": {
+    "size": "small",
+    "magic_affinity": 0.9,
+    "essence": 14.0,
+    "realm_weight": 0.0,
+    "wild": 90,
+    "promote_at": 45,
+    "temperament": "curious",
+    "maturity_age": 4,
+    "fertility": 1.6,
+    "kind": "monster",
+    "lifespan": 40,
+    "habitat": [
+      "marsh",
+      "forest",
+      "saltflat",
+      "hills"
+    ],
+    "interbreeding_group": "ooze",
+    "name": "ooze"
+  },
+  "gnarl": {
+    "size": "small",
+    "magic_affinity": 0.25,
+    "essence": 7.0,
+    "realm_weight": 0.0,
+    "wild": 110,
+    "promote_at": 40,
+    "temperament": "cunning",
+    "maturity_age": 8,
+    "fertility": 1.8,
+    "kind": "monster",
+    "lifespan": 35,
+    "habitat": [
+      "hills",
+      "forest",
+      "mountains",
+      "marsh"
+    ],
+    "interbreeding_group": "gnarlkin",
+    "name": "gnarl"
+  },
+  "brute": {
+    "size": "large",
+    "magic_affinity": 0.2,
+    "essence": 12.0,
+    "realm_weight": 0.0,
+    "wild": 45,
+    "promote_at": 30,
+    "temperament": "fierce",
+    "maturity_age": 16,
+    "fertility": 0.8,
+    "kind": "monster",
+    "lifespan": 80,
+    "habitat": [
+      "mountains",
+      "hills",
+      "forest"
+    ],
+    "interbreeding_group": "brutekin",
+    "name": "brute"
+  },
+  "scaleling": {
+    "size": "medium",
+    "magic_affinity": 0.4,
+    "essence": 13.0,
+    "realm_weight": 0.0,
+    "wild": 55,
+    "promote_at": 30,
+    "temperament": "patient",
+    "maturity_age": 14,
+    "fertility": 0.9,
+    "kind": "monster",
+    "lifespan": 120,
+    "habitat": [
+      "marsh",
+      "saltflat",
+      "plains"
+    ],
+    "interbreeding_group": "scalekin",
+    "name": "scaleling"
+  },
+  "howler": {
+    "size": "medium",
+    "magic_affinity": 0.3,
+    "essence": 8.0,
+    "realm_weight": 0.0,
+    "wild": 100,
+    "promote_at": 40,
+    "temperament": "fierce",
+    "maturity_age": 4,
+    "fertility": 1.7,
+    "kind": "monster",
+    "lifespan": 25,
+    "habitat": [
+      "steppe",
+      "plains",
+      "forest",
+      "mountains"
+    ],
+    "interbreeding_group": "howlerkin",
+    "name": "howler"
+  },
+  "wyrm": {
+    "size": "huge",
+    "magic_affinity": 1.0,
+    "essence": 60.0,
+    "realm_weight": 0.0,
+    "wild": 2,
+    "promote_at": 2,
+    "temperament": "proud",
+    "maturity_age": 60,
+    "fertility": 0.2,
+    "kind": "monster",
+    "lifespan": 400,
+    "habitat": [
+      "mountains"
+    ],
+    "interbreeding_group": "wyrm",
+    "name": "wyrm"
   }
 }

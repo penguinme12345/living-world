@@ -38,7 +38,7 @@ ENUMS = {
 }
 
 #: Types whose catalogue row has no actor columns a template should use (bookkeeping).
-BOOKKEEPING = {"crowd.year_tallied"}
+BOOKKEEPING = {"crowd.year_tallied", "wild.year_tallied", "essence.year_tallied"}
 
 
 def actor_roles(cell: str) -> list[tuple[str, str]]:

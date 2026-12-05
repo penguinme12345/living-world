@@ -28,6 +28,8 @@ def test_system_order_is_fixed() -> None:
         "court",
         "diplomacy",
         "instability",
+        "wildlife",
+        "essence",
     ]
 
 

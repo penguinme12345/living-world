@@ -48,6 +48,8 @@ CHARACTER_VIEW_SCHEMA: Final = "livingworld.character_view"
 HOUSE_VIEW_SCHEMA: Final = "livingworld.house_view"
 FAMILY_TREE_SCHEMA: Final = "livingworld.family_tree"
 CHRONICLE_PAGE_SCHEMA: Final = "livingworld.chronicle_page"
+SPECIES_OVERVIEW_SCHEMA: Final = "livingworld.species_overview"
+ESSENCE_MAP_SCHEMA: Final = "livingworld.essence_map"
 
 #: The five aptitudes (D-29: aptitudes, not skills). Setting words; vocabulary can rename them.
 APTITUDES: Final = ("voice", "steel", "ledger", "shadow", "lore")
@@ -241,6 +243,7 @@ class CharacterView(_Record):
     supernatural_traits: list[str] = field(default_factory=list)  # empty until Step 4
     skills: list[SkillView] = field(default_factory=list)  # tiered supernatural; empty until Step 4
     essence: float = 0.0  # capacity; species baseline
+    essence_now: float = 0.0  # held now, 0..essence; refills from the local spirit (Step 4)
     father: int | None
     mother: int | None
     spouse: int | None
@@ -332,4 +335,51 @@ class ChroniclePage(_Record):
     lines: list[ChronicleLine] = field(default_factory=list)
     next_after_id: int | None = None
     schema: str = CHRONICLE_PAGE_SCHEMA
+    schema_version: int = PEOPLE_SCHEMA_VERSION
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SpeciesStat(_Record):
+    """One species at a glance (Step 4a)."""
+
+    species: str  # id; names["species:<id>"] is the display name
+    kind: str  # civilised | beast | monster
+    alive: int  # named characters alive
+    named_total: int  # named characters ever
+    share: float  # share of the named characters alive, 0..1
+    holds_land: int  # titles held by a member of this species
+    wild: int  # wild population (monster crowd tier), summed over provinces
+    tribes: int  # chiefs of this species holding land that came from a tribe
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SpeciesOverview(_Record):
+    SCHEMA: ClassVar[str | None] = SPECIES_OVERVIEW_SCHEMA
+
+    world_id: str
+    turn: int
+    species: list[SpeciesStat] = field(default_factory=list)  # most numerous first
+    names: dict[str, str] = field(default_factory=dict)
+    schema: str = SPECIES_OVERVIEW_SCHEMA
+    schema_version: int = PEOPLE_SCHEMA_VERSION
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EssenceCell(_Record):
+    province: int
+    spirit: float  # ambient spiritual energy, 0..1 (static for a world)
+    wild: dict[str, int] = field(default_factory=dict)  # species id -> wild population
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EssenceMap(_Record):
+    """The spirit field and wild monster populations, per province (Step 4a)."""
+
+    SCHEMA: ClassVar[str | None] = ESSENCE_MAP_SCHEMA
+
+    world_id: str
+    turn: int
+    cells: list[EssenceCell] = field(default_factory=list)
+    names: dict[str, str] = field(default_factory=dict)
+    schema: str = ESSENCE_MAP_SCHEMA
     schema_version: int = PEOPLE_SCHEMA_VERSION

@@ -27,6 +27,11 @@ class Species:
     magic_affinity: float
     interbreeding_group: str
     essence: float
+    kind: str = "civilised"  # civilised | beast | monster
+    realm_weight: float = 0.0
+    wild: int = 0
+    promote_at: int = 0
+    temperament: str = "steady"
 
     @property
     def scale(self) -> float:
@@ -63,6 +68,11 @@ def species_table() -> dict[str, Species]:
             magic_affinity=float(d["magic_affinity"]),
             interbreeding_group=d["interbreeding_group"],
             essence=float(d["essence"]),
+            kind=d.get("kind", "civilised"),
+            realm_weight=float(d.get("realm_weight", 0.0)),
+            wild=int(d.get("wild", 0)),
+            promote_at=int(d.get("promote_at", 0)),
+            temperament=d.get("temperament", "steady"),
         )
     return out
 

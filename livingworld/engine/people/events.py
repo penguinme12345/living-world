@@ -9,7 +9,12 @@ from livingworld.engine.events import EventType, register
 from livingworld.engine.people import reducers as r
 
 register(
-    EventType("character.appeared", "genesis", r.character_appeared, also=("court", "succession"))
+    EventType(
+        "character.appeared",
+        "genesis",
+        r.character_appeared,
+        also=("court", "succession", "wildlife"),
+    )
 )
 register(EventType("character.born", "family", r.character_born))
 register(
@@ -27,7 +32,7 @@ register(
 )
 register(EventType("character.left_court", "court", r.character_left_court))
 register(EventType("house.founded", "genesis", r.house_founded, also=("succession", "court")))
-register(EventType("house.raised", "court", r.house_raised, also=("succession",)))
+register(EventType("house.raised", "court", r.house_raised, also=("succession", "wildlife")))
 register(EventType("house.line_moved", "succession", r.house_line_moved))
 register(
     EventType(
@@ -43,7 +48,7 @@ register(
         "title.passed",
         "genesis",
         r.title_passed,
-        also=("succession", "court", "war", "instability", "intrigue"),
+        also=("succession", "court", "war", "instability", "intrigue", "wildlife"),
     )
 )
 register(
@@ -57,14 +62,19 @@ register(
 register(EventType("regency.began", "succession", r.regency_began))
 register(EventType("regency.ended", "succession", r.regency_ended))
 register(
-    EventType("claim.gained", "succession", r.claim_gained, also=("war", "intrigue", "instability"))
+    EventType(
+        "claim.gained",
+        "succession",
+        r.claim_gained,
+        also=("war", "intrigue", "instability", "wildlife"),
+    )
 )
 register(
     EventType(
         "opinion.formed",
         "succession",
         r.opinion_formed,
-        also=("court", "war", "economy", "diplomacy", "instability", "intrigue"),
+        also=("court", "war", "economy", "diplomacy", "instability", "intrigue", "wildlife"),
     )
 )
 register(EventType("crowd.year_tallied", "crowd", r.crowd_year_tallied, bookkeeping=True))

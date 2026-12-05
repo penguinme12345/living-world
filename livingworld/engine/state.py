@@ -126,6 +126,7 @@ class Province:
         "static",
         "unrest",
         "unrest_level",
+        "wild",
     )
 
     # Read-only views of the static facts; set below for every ProvinceStatic field.
@@ -164,6 +165,7 @@ class Province:
         self.manpower = 0  # men available to levy (Step 3)
         self.occupier: int | None = None  # realm id whose army occupies it (Step 3b)
         self.buildings: list[str] = []  # Step 3a
+        self.wild: dict[str, int] = {}  # Step 4: wild monster populations (crowd tier)
 
     def static_dict(self) -> dict[str, Any]:
         return self.static.static_dict()
@@ -232,7 +234,7 @@ class World:
             "provinces": [
                 [p.id, p.development, p.owner, p.population, p.unrest, p.unrest_level,
                  p.pressure, p.dev_mark, p.devastation, p.manpower, p.occupier,
-                 list(p.buildings)]
+                 list(p.buildings), dict(sorted(p.wild.items()))]
                 for p in self.provinces
             ],
             "realms": [r.to_dict() for r in self.realms],
